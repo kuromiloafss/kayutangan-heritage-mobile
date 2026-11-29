@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Environment lokal (berisi URL/API key milik masing-masing developer).
+/env/*.json
+!/env/*.example.json

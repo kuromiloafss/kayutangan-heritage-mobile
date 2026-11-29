@@ -1,34 +1,39 @@
+import '../entities/map_access.dart';
 import '../entities/order.dart';
+import '../entities/purchase_info.dart';
 import '../entities/ticket.dart';
-import '../entities/ticket_form_defaults.dart';
 
+/// Kontrak data tiket. Server (Backend Utama) adalah sumber kebenaran untuk
+/// harga, jam pembelian, status pembayaran, dan status tiket.
 abstract class TicketRepository {
-  TicketFormDefaults getFormDefaults();
+  /// Harga, jadwal pembelian (WIB, waktu server), metode pembayaran.
+  Future<PurchaseInfo> getPurchaseInfo({bool force = false});
 
-  int getPricePerTicket(String category);
+  /// Harga per tiket untuk estimasi di form. Total final dari server.
+  Future<int> getPricePerTicket(String category);
 
-  Order createOrder({
-    required String visitorName,
-    required String visitDate,
-    required String visitTime,
-    required String category,
-    required int ticketCount,
-    required int pricePerTicket,
-    required int totalPrice,
-    required String location,
-  });
+  Future<Order> createOrder(OrderRequest request);
 
-  Order? getOrderById(String orderId);
+  Future<Order> getOrder(String orderCode);
 
-  void markOrderPaid(String orderId);
+  /// Membuat transaksi payment gateway untuk metode terpilih; pesanan berisi URL bayar.
+  Future<Order> startPayment(String orderCode, String methodCode);
 
-  String createTicketCode();
+  /// Status terverifikasi server (+ tiket bila sudah terbit).
+  Future<OrderStatusResult> checkOrderStatus(String orderCode);
 
-  void saveTicket(Ticket ticket);
+  Future<Order> cancelOrder(String orderCode);
 
-  List<Ticket> getMyTickets();
+  /// Riwayat transaksi (termasuk pesanan sistem lama).
+  Future<List<Order>> getMyOrders();
 
-  Ticket? getTicketByCode(String ticketCode);
+  Future<List<Ticket>> getMyTickets();
 
-  void markTicketUsed(String ticketCode);
+  Future<Ticket?> getTicketByCode(String ticketCode);
+
+  /// Hak akses Maps (tiket valid hari ini) menurut backend.
+  Future<MapAccess> checkMapAccess();
+
+  /// Membersihkan cache (saat logout).
+  Future<void> clear();
 }

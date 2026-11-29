@@ -1,73 +1,47 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/components/app_feedback.dart';
+import '../../../../core/components/pattern_background.dart';
 import '../../../../core/constants/colors.dart';
-import '../../../../core/constants/assets.dart';
 import '../../../../core/localization/app_language.dart';
-import '../viewmodels/profile_view_model.dart';
-import 'account_info_page.dart';
+import '../../../../core/routing/app_routes.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../components/logout_action.dart';
 
-class SettingsPage extends StatefulWidget {
-  final ProfileViewModel vm;
+class SettingsPage extends StatelessWidget {
+  static const appVersion = '1.0.0';
 
-  const SettingsPage({super.key, required this.vm});
+  const SettingsPage({super.key});
 
-  @override
-  State<SettingsPage> createState() => _SettingsPageState();
-}
-
-class _SettingsPageState extends State<SettingsPage> {
-  void _showLanguageDialog() {
-    showDialog(
+  void _showLanguageDialog(BuildContext context) {
+    showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          AppLanguage.tr('select_language'),
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            RadioListTile<String>(
-              activeColor: AppColors.primary,
-              title: const Text('Indonesia (ID)'),
-              value: 'id',
-              groupValue: AppLanguage.currentLocale.value,
-              onChanged: (val) {
-                if (val != null) {
-                  AppLanguage.changeLanguage('id');
-                  Navigator.pop(ctx);
-                }
-              },
-            ),
-            RadioListTile<String>(
-              activeColor: AppColors.primary,
-              title: const Text('English (EN)'),
-              value: 'en',
-              groupValue: AppLanguage.currentLocale.value,
-              onChanged: (val) {
-                if (val != null) {
-                  AppLanguage.changeLanguage('en');
-                  Navigator.pop(ctx);
-                }
-              },
-            ),
-          ],
+      builder: (dialogContext) => AlertDialog(
+        title: Text(AppLanguage.tr('select_language')),
+        content: RadioGroup<String>(
+          groupValue: AppLanguage.currentLocale.value,
+          onChanged: (value) {
+            if (value == null) return;
+            AppLanguage.changeLanguage(value);
+            Navigator.pop(dialogContext);
+          },
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RadioListTile<String>(title: Text('Indonesia (ID)'), value: 'id'),
+              RadioListTile<String>(title: Text('English (EN)'), value: 'en'),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  void _showAboutDialog() {
-    final isId = AppLanguage.isIndonesian;
-    showDialog(
+  void _showAboutDialog(BuildContext context) {
+    showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          isId ? 'Tentang Aplikasi' : 'About Application',
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(AppLanguage.t('Tentang Aplikasi', 'About Application')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,9 +52,10 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 6),
             Text(
-              isId
-                  ? 'Versi 1.0.0\n\nAplikasi penjelajahan destinasi budaya, pemesanan tiket wisata, dan navigasi peta interaktif di Kampoeng Heritage Kayutangan Malang.'
-                  : 'Version 1.0.0\n\nCultural exploration, ticket booking, and interactive map navigation app for Kampoeng Heritage Kayutangan Malang.',
+              AppLanguage.t(
+                'Versi $appVersion\n\nAplikasi penjelajahan destinasi budaya, pemesanan tiket wisata, dan navigasi peta interaktif di Kampoeng Heritage Kayutangan Malang.',
+                'Version $appVersion\n\nCultural exploration, ticket booking, and interactive map navigation app for Kampoeng Heritage Kayutangan Malang.',
+              ),
               style: const TextStyle(
                 fontSize: 12,
                 color: Color(0xFF666666),
@@ -91,64 +66,8 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              isId ? 'Tutup' : 'Close',
-              style: const TextStyle(color: AppColors.primary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showLogoutDialog(BuildContext context) {
-    final isId = AppLanguage.isIndonesian;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(
-          AppLanguage.tr('logout'),
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
-        content: Text(
-          isId
-              ? 'Apakah Anda yakin ingin keluar dari akun ini?'
-              : 'Are you sure you want to log out from this account?',
-          style: const TextStyle(fontSize: 13, color: Color(0xFF666666)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(
-              isId ? 'Batal' : 'Cancel',
-              style: const TextStyle(color: Colors.grey),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFD32F2F),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              elevation: 0,
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.pushNamedAndRemoveUntil(
-                context,
-                '/login',
-                (route) => false,
-              );
-            },
-            child: Text(
-              AppLanguage.tr('logout'),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(AppLanguage.tr('close')),
           ),
         ],
       ),
@@ -157,226 +76,175 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String>(
-      valueListenable: AppLanguage.currentLocale,
-      builder: (context, _, __) {
-        final isId = AppLanguage.isIndonesian;
-        return Scaffold(
-          backgroundColor: Colors.white,
-          appBar: AppBar(
-            backgroundColor: Colors.white,
-            elevation: 0,
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back, color: Color(0xFF2E2E2E)),
-              onPressed: () => Navigator.pop(context),
+    final isId = AppLanguage.isIndonesian;
+    return Scaffold(
+      appBar: AppBar(title: Text(AppLanguage.tr('settings'))),
+      body: PatternBackground(
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.page,
+              vertical: AppSpacing.md,
             ),
-            title: Text(
-              AppLanguage.tr('settings'),
-              style: const TextStyle(
-                color: Color(0xFF2E2E2E),
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            centerTitle: false,
-          ),
-          body: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: 0.85,
-                    child: Image.asset(AppAssets.pattern, fit: BoxFit.fitWidth),
-                  ),
-                ),
-              ),
-              SafeArea(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24.0,
-                    vertical: 12.0,
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFF3F6F1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.location_city_rounded,
+                        size: 40,
+                        color: Color(0xFF2C391E),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: 72,
-                            height: 72,
-                            decoration: const BoxDecoration(
-                              color: Color(0xFFF3F6F1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.location_city_rounded,
-                              size: 40,
+                          const Text(
+                            'Kampung Kayutangan\nHeritage',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
                               color: Color(0xFF2C391E),
+                              height: 1.25,
                             ),
                           ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Kampung Kayutangan\nHeritage',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF2C391E),
-                                    height: 1.25,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  isId
-                                      ? 'Jelajah tempat, temukan\npengalaman baru.'
-                                      : 'Explore places, discover\nnew experiences.',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF9E9E9E),
-                                    height: 1.3,
-                                  ),
-                                ),
-                              ],
+                          const SizedBox(height: 4),
+                          Text(
+                            AppLanguage.t(
+                              'Jelajah tempat, temukan\npengalaman baru.',
+                              'Explore places, discover\nnew experiences.',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                              height: 1.3,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 28),
-                      _buildSettingCard(
-                        icon: Icons.person_outline_rounded,
-                        title: AppLanguage.tr('account'),
-                        subtitle: isId
-                            ? 'Informasi profil'
-                            : 'Profile information',
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  AccountInfoPage(vm: widget.vm),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      _buildSettingCard(
-                        icon: Icons.language_rounded,
-                        title: isId ? 'Bahasa' : 'Language',
-                        subtitle: isId ? 'Indonesia' : 'English',
-                        onTap: _showLanguageDialog,
-                      ),
-                      const SizedBox(height: 18),
-                      const Divider(color: Color(0xFFE5E5E5), thickness: 1),
-                      const SizedBox(height: 18),
-                      _buildSettingCard(
-                        icon: Icons.help_outline_rounded,
-                        title: isId ? 'Bantuan' : 'Help',
-                        subtitle: isId
-                            ? 'Pusat bantuan dan pengaduan'
-                            : 'Help center and inquiries',
-                        onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Support: support@kayutangan.id'),
-                              backgroundColor: Color(0xFF334227),
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      _buildSettingCard(
-                        icon: Icons.info_outline_rounded,
-                        title: isId ? 'Tentang aplikasi' : 'About application',
-                        subtitle: 'Versi 1.0.0',
-                        onTap: _showAboutDialog,
-                      ),
-                      const SizedBox(height: 40),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white.withOpacity(0.95),
-                            side: const BorderSide(
-                              color: Color(0xFFE57373),
-                              width: 1.2,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          onPressed: () => _showLogoutDialog(context),
-                          child: Text(
-                            AppLanguage.tr('logout'),
-                            style: const TextStyle(
-                              color: Color(0xFFD32F2F),
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 70),
-                    ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 28),
+                _SettingCard(
+                  icon: Icons.person_outline_rounded,
+                  title: AppLanguage.tr('account'),
+                  subtitle: AppLanguage.t(
+                    'Informasi profil',
+                    'Profile information',
+                  ),
+                  onTap: () =>
+                      Navigator.pushNamed(context, AppRoutes.accountInfo),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                _SettingCard(
+                  icon: Icons.language_rounded,
+                  title: AppLanguage.t('Bahasa', 'Language'),
+                  subtitle: isId ? 'Indonesia' : 'English',
+                  onTap: () => _showLanguageDialog(context),
+                ),
+                const SizedBox(height: 18),
+                const Divider(color: Color(0xFFE5E5E5)),
+                const SizedBox(height: 18),
+                _SettingCard(
+                  icon: Icons.help_outline_rounded,
+                  title: AppLanguage.t('Bantuan', 'Help'),
+                  subtitle: AppLanguage.t(
+                    'Pusat bantuan dan pengaduan',
+                    'Help center and inquiries',
+                  ),
+                  onTap: () => AppSnackbar.info(
+                    context,
+                    'Support: support@kayutangan.id',
                   ),
                 ),
+                const SizedBox(height: AppSpacing.md),
+                _SettingCard(
+                  icon: Icons.info_outline_rounded,
+                  title: AppLanguage.t('Tentang aplikasi', 'About application'),
+                  subtitle: AppLanguage.t(
+                    'Versi $appVersion',
+                    'Version $appVersion',
+                  ),
+                  onTap: () => _showAboutDialog(context),
+                ),
+                const SizedBox(height: 40),
+                const LogoutButton(),
+                const SizedBox(height: 70),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _SettingCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surfaceMuted,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          child: Row(
+            children: [
+              Icon(icon, size: 24, color: const Color(0xFF333333)),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF888888),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
               ),
             ],
           ),
-        );
-      },
-    );
-  }
-
-  Widget _buildSettingCard({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF9F9F9),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, size: 24, color: const Color(0xFF333333)),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF1E1E1E),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF888888),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );

@@ -1,47 +1,30 @@
-import 'package:flutter/foundation.dart';
-
-import '../../domain/entities/kategori.dart';
+import '../../../../core/presentation/base_view_model.dart';
 import '../../domain/entities/place.dart';
-import '../../domain/usecases/ambil_kategori.dart';
 import '../../domain/usecases/ambil_place_by_kategori.dart';
 
-class CategoryViewModel extends ChangeNotifier {
-  final AmbilKategori _ambilKategori;
+/// State daftar tempat dalam satu kategori. Dibuat per halaman (bukan
+/// singleton) agar data kategori sebelumnya tidak sempat tampil.
+class CategoryViewModel extends BaseViewModel {
   final AmbilPlaceByKategori _ambilPlaceByKategori;
 
-  List<Kategori> kategori = const [];
-  List<Place> places = const [];
-  String? pesanError;
+  List<Place> _places = const [];
+  String? _categoryId;
 
-  CategoryViewModel({
-    required AmbilKategori ambilKategori,
-    required AmbilPlaceByKategori ambilPlaceByKategori,
-  }) : _ambilKategori = ambilKategori,
-       _ambilPlaceByKategori = ambilPlaceByKategori {
-    ambilDataKategori();
-  }
+  CategoryViewModel({required this._ambilPlaceByKategori});
 
-  void ambilDataKategori() {
-    pesanError = null;
-    try {
-      kategori = _ambilKategori.execute();
-    } on ArgumentError catch (error) {
-      pesanError = error.message.toString();
-    } on StateError catch (error) {
-      pesanError = error.message;
-    }
+  List<Place> get places => _places;
+
+  Future<void> ambilPlaceByKategoriData(String categoryId) async {
+    _categoryId = categoryId;
+    final result = await runGuarded(
+      () => _ambilPlaceByKategori.execute(categoryId: categoryId),
+    );
+    if (result != null) _places = result;
     notifyListeners();
   }
 
-  void ambilPlaceByKategoriData(String categoryTitle) {
-    pesanError = null;
-    try {
-      places = _ambilPlaceByKategori.execute(categoryTitle: categoryTitle);
-    } on ArgumentError catch (error) {
-      pesanError = error.message.toString();
-    } on StateError catch (error) {
-      pesanError = error.message;
-    }
-    notifyListeners();
+  Future<void> retry() async {
+    final id = _categoryId;
+    if (id != null) await ambilPlaceByKategoriData(id);
   }
 }

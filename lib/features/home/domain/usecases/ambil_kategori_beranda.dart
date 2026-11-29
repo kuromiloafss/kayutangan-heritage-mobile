@@ -6,5 +6,5 @@ class AmbilKategoriBeranda {
 
   const AmbilKategoriBeranda({required this.repository});
 
-  List<Kategori> execute() => repository.getHomeCategories();
+  Future<List<Kategori>> execute() => repository.getHomeCategories();
 }

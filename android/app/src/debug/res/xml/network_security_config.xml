@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  HANYA untuk build debug: mengizinkan HTTP (cleartext) agar backend lokal
+  (http://10.0.2.2:3000 / IP LAN laptop) dapat diakses saat development.
+  Build release tidak memakai file ini sehingga backend produksi WAJIB HTTPS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

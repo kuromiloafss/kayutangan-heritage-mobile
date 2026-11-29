@@ -1,372 +1,181 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/constants/assets.dart';
+import '../../../../core/components/app_button.dart';
+import '../../../../core/components/app_card.dart';
+import '../../../../core/components/pattern_background.dart';
+import '../../../../core/components/state_views.dart';
+import '../../../../core/constants/colors.dart';
+import '../../../../core/di/app_scope.dart';
+import '../../../../core/localization/app_language.dart';
+import '../../../../core/routing/app_routes.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../domain/entities/profile.dart';
 import '../viewmodels/profile_view_model.dart';
-import 'edit_account_info_page.dart';
 
 class AccountInfoPage extends StatefulWidget {
-  final ProfileViewModel vm;
-
-  const AccountInfoPage({super.key, required this.vm});
+  const AccountInfoPage({super.key});
 
   @override
   State<AccountInfoPage> createState() => _AccountInfoPageState();
 }
 
 class _AccountInfoPageState extends State<AccountInfoPage> {
+  late final ProfileViewModel _vm = context.deps.profileViewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _vm.ambilDataProfil());
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.vm,
-      builder: (context, _) {
-        final profile = widget.vm.profil;
-        if (profile == null) {
-          return Scaffold(
-            body: Center(
-              child: Text(widget.vm.pesanError ?? 'Profil tidak tersedia'),
-            ),
-          );
-        }
-        return Scaffold(
-          backgroundColor: Colors.white,
-          appBar: AppBar(
-            backgroundColor: Colors.white,
-            elevation: 0,
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back, color: Color(0xFF2E2E2E)),
-              onPressed: () => Navigator.pop(context),
-            ),
-            title: const Text(
-              'Informasi Akun',
-              style: TextStyle(
-                color: Color(0xFF2E2E2E),
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            centerTitle: false,
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(AppLanguage.t('Informasi Akun', 'Account Information')),
+      ),
+      body: PatternBackground(
+        child: SafeArea(
+          child: ListenableBuilder(
+            listenable: _vm,
+            builder: (context, _) {
+              final profile = _vm.profil;
+              if (profile == null) {
+                return _vm.hasError
+                    ? ErrorStateView(
+                        message: _vm.errorMessage ?? '',
+                        onRetry: _vm.ambilDataProfil,
+                      )
+                    : const LoadingStateView();
+              }
+              return _buildContent(profile);
+            },
           ),
-          body: Stack(
-            children: [
-              // Watermark pattern rumah heritage di bawah
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: 0.85,
-                    child: Image.asset(AppAssets.pattern, fit: BoxFit.fitWidth),
-                  ),
-                ),
-              ),
-
-              // Konten Informasi Akun
-              SafeArea(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 22.0,
-                    vertical: 10.0,
-                  ),
-                  child: Column(
-                    children: [
-                      // Kartu Profil Utama (Hijau Gelap)
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 20,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF2E3D22),
-                          borderRadius: BorderRadius.circular(20),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.06),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            // Avatar dengan Ikon Kamera
-                            Stack(
-                              children: [
-                                Container(
-                                  width: 66,
-                                  height: 66,
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    Icons.person_outline_rounded,
-                                    size: 40,
-                                    color: Color(0xFF2E3D22),
-                                  ),
-                                ),
-                                Positioned(
-                                  right: 0,
-                                  bottom: 0,
-                                  child: Container(
-                                    width: 22,
-                                    height: 22,
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: const Color(0xFF2E3D22),
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    child: const Icon(
-                                      Icons.camera_alt_outlined,
-                                      size: 13,
-                                      color: Color(0xFF2E3D22),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(width: 16),
-
-                            // Nama, Email & Badge Status Akun
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    profile.name,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    profile.email,
-                                    style: TextStyle(
-                                      color: Colors.white.withOpacity(0.85),
-                                      fontSize: 12,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 8),
-
-                                  // Badge Akun Aktif
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.18),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          '• ',
-                                          style: TextStyle(
-                                            color: Color(0xFF81C784),
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Akun Aktif',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      // Kartu Rincian Informasi Profil
-                      Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: const Color(0xFFEEEEEE)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.03),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(18, 16, 18, 12),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.person_outline_rounded,
-                                    size: 20,
-                                    color: Color(0xFF333333),
-                                  ),
-                                  SizedBox(width: 10),
-                                  Text(
-                                    'Informasi Profil',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF222222),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Divider(height: 1, color: Color(0xFFEEEEEE)),
-
-                            _buildDetailItem(
-                              icon: Icons.person_outline_rounded,
-                              label: 'Nama Lengkap',
-                              value: profile.name,
-                            ),
-                            _buildDivider(),
-
-                            _buildDetailItem(
-                              icon: Icons.email_outlined,
-                              label: 'Email',
-                              value: profile.email,
-                            ),
-                            _buildDivider(),
-
-                            _buildDetailItem(
-                              icon: Icons.phone_outlined,
-                              label: 'Nomor Telepon',
-                              value: profile.phone,
-                            ),
-                            _buildDivider(),
-
-                            _buildDetailItem(
-                              icon: Icons.calendar_today_outlined,
-                              label: 'Tanggal Lahir',
-                              value: profile.birthDate,
-                            ),
-                            _buildDivider(),
-
-                            _buildDetailItem(
-                              icon: Icons.location_on_outlined,
-                              label: 'Domisili',
-                              value: profile.domicile,
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 36),
-
-                      // Tombol "Edit Informasi Akun"
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            side: const BorderSide(
-                              color: Color(0xFF4A80E2),
-                              width: 1.2,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    EditAccountPage(vm: widget.vm),
-                              ),
-                            );
-                          },
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.edit_outlined,
-                                size: 18,
-                                color: Color(0xFF4A80E2),
-                              ),
-                              SizedBox(width: 8),
-                              Text(
-                                'Edit Informasi Akun',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF4A80E2),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 80),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+        ),
+      ),
     );
   }
 
-  Widget _buildDetailItem({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
+  Widget _buildContent(Profile profile) {
+    final notSet = AppLanguage.t('Belum diisi', 'Not set');
+    final birthDate = profile.birthDate;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+      child: Column(
+        children: [
+          ProfileHeaderCard(
+            name: profile.displayName,
+            subtitle: profile.email,
+            badge: StatusPill(label: AppLanguage.t('Akun Aktif', 'Active')),
+          ),
+          const SizedBox(height: 18),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.person_outline_rounded,
+                        size: 20,
+                        color: Color(0xFF333333),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        AppLanguage.t(
+                          'Informasi Profil',
+                          'Profile Information',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF222222),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1, color: AppColors.border),
+                _DetailItem(
+                  icon: Icons.person_outline_rounded,
+                  label: AppLanguage.t('Nama Lengkap', 'Full Name'),
+                  value: profile.name.isEmpty ? notSet : profile.name,
+                ),
+                const _ItemDivider(),
+                _DetailItem(
+                  icon: Icons.email_outlined,
+                  label: 'Email',
+                  value: profile.email,
+                ),
+                const _ItemDivider(),
+                _DetailItem(
+                  icon: Icons.phone_outlined,
+                  label: AppLanguage.t('Nomor Telepon', 'Phone Number'),
+                  value: profile.phone.isEmpty ? notSet : profile.phone,
+                ),
+                const _ItemDivider(),
+                _DetailItem(
+                  icon: Icons.calendar_today_outlined,
+                  label: AppLanguage.t('Tanggal Lahir', 'Date of Birth'),
+                  value: birthDate == null
+                      ? notSet
+                      : Formatters.date(birthDate),
+                ),
+                const _ItemDivider(),
+                _DetailItem(
+                  icon: Icons.location_on_outlined,
+                  label: AppLanguage.t('Domisili', 'Domicile'),
+                  value: profile.domicile.isEmpty ? notSet : profile.domicile,
+                ),
+                const SizedBox(height: 10),
+              ],
+            ),
+          ),
+          const SizedBox(height: 36),
+          AppButton(
+            text: AppLanguage.t('Edit Informasi Akun', 'Edit Account Info'),
+            icon: Icons.edit_outlined,
+            variant: AppButtonVariant.outline,
+            height: 48,
+            onPressed: () =>
+                Navigator.pushNamed(context, AppRoutes.editAccount),
+          ),
+          const SizedBox(height: 80),
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _DetailItem({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 12.0),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Icon(icon, size: 22, color: const Color(0xFF444444)),
-          const SizedBox(width: 16),
+          const SizedBox(width: AppSpacing.lg),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Color(0xFF888888),
-                  ),
-                ),
+                Text(label, style: AppTextStyles.label),
                 const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF222222),
-                  ),
-                ),
+                Text(value, style: AppTextStyles.value),
               ],
             ),
           ),
@@ -374,11 +183,16 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       ),
     );
   }
+}
 
-  Widget _buildDivider() {
+class _ItemDivider extends StatelessWidget {
+  const _ItemDivider();
+
+  @override
+  Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 18.0),
-      child: Divider(height: 1, color: Color(0xFFF1F1F1)),
+      padding: EdgeInsets.symmetric(horizontal: 18),
+      child: Divider(height: 1),
     );
   }
 }

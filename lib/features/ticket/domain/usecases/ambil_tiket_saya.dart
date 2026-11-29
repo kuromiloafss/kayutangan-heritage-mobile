@@ -6,5 +6,5 @@ class AmbilTiketSaya {
 
   const AmbilTiketSaya({required this.repository});
 
-  List<Ticket> execute() => repository.getMyTickets();
+  Future<List<Ticket>> execute() => repository.getMyTickets();
 }

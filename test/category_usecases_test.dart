@@ -6,48 +6,87 @@ import 'package:kayutangan_heritage/features/category/domain/usecases/ambil_ulas
 import 'package:kayutangan_heritage/features/category/domain/usecases/tambah_ulasan.dart';
 
 void main() {
-  test('category queries distinguish home categories from all categories', () {
-    final repository = CategoryRepositoryMemory();
-    final useCase = AmbilKategori(repository: repository);
+  test(
+    'category queries distinguish home categories from all categories',
+    () async {
+      final repository = CategoryRepositoryMemory();
+      final useCase = AmbilKategori(repository: repository);
 
-    expect(useCase.execute(homeOnly: true), hasLength(8));
-    expect(useCase.execute(), hasLength(9));
-    expect(
-      useCase.execute().map((category) => category.title),
-      contains('Ulasan'),
-    );
+      expect(await useCase.execute(homeOnly: true), hasLength(8));
+      final all = await useCase.execute();
+      expect(all, hasLength(9));
+      expect(all.map((category) => category.title), contains('Ulasan'));
+    },
+  );
+
+  test('places are filtered by the selected category', () async {
+    final repository = CategoryRepositoryMemory();
+    final useCase = AmbilPlaceByKategori(repository: repository);
+
+    final cafes = await useCase.execute(categoryId: 'cafe');
+    expect(cafes, isNotEmpty);
+    expect(cafes.every((place) => place.categoryKey == 'cafe'), isTrue);
+
+    final reviews = await useCase.execute(categoryId: 'reviews');
+    expect(reviews.length, greaterThan(cafes.length));
+
+    await expectLater(useCase.execute(categoryId: ' '), throwsArgumentError);
   });
 
-  test('place reviews update their summary and reject empty submissions', () {
-    final repository = CategoryRepositoryMemory();
-    final places = AmbilPlaceByKategori(repository: repository)
-        .execute(categoryTitle: 'Spot Foto');
-    final place = places.first;
-    final getReviews = AmbilUlasan(repository: repository);
-    final addReview = TambahUlasan(repository: repository);
+  test(
+    'place reviews update their summary and reject invalid submissions',
+    () async {
+      final now = DateTime(2026, 11, 27, 9);
+      final repository = CategoryRepositoryMemory(clock: () => now);
+      final place = (await AmbilPlaceByKategori(
+        repository: repository,
+      ).execute(categoryId: 'photo_spot')).first;
+      final getReviews = AmbilUlasan(repository: repository);
+      final addReview = TambahUlasan(repository: repository, clock: () => now);
 
-    expect(
-      () => addReview.execute(
+      await expectLater(
+        addReview.execute(
+          placeId: place.id,
+          userName: ' ',
+          rating: 5,
+          comment: 'Bagus sekali',
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        addReview.execute(
+          placeId: place.id,
+          userName: 'Budi',
+          rating: 6,
+          comment: 'Bagus sekali',
+        ),
+        throwsArgumentError,
+      );
+      await expectLater(
+        addReview.execute(
+          placeId: place.id,
+          userName: 'Budi',
+          rating: 4,
+          comment: 'ok',
+        ),
+        throwsArgumentError,
+      );
+
+      await addReview.execute(
         placeId: place.id,
-        userName: ' ',
-        rating: 5,
-        comment: 'Bagus',
-      ),
-      throwsArgumentError,
-    );
-    addReview.execute(
-      placeId: place.id,
-      userName: 'Budi',
-      rating: 3,
-      comment: 'Cukup nyaman',
-    );
+        userName: 'Budi',
+        rating: 3,
+        comment: 'Cukup nyaman',
+      );
 
-    final summary = getReviews.execute(
-      placeId: place.id,
-      initialRating: place.initialRating,
-    );
-    expect(summary.reviews, hasLength(3));
-    expect(summary.reviews.first.userName, 'Budi');
-    expect(summary.averageRating, 4.2);
-  });
+      final summary = await getReviews.execute(
+        placeId: place.id,
+        initialRating: place.initialRating,
+      );
+      expect(summary.reviews, hasLength(3));
+      expect(summary.reviews.first.userName, 'Budi');
+      expect(summary.reviews.first.createdAt, now);
+      expect(summary.averageRating, 4.2);
+    },
+  );
 }

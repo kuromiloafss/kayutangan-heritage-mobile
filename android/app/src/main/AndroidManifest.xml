@@ -1,6 +1,20 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Akses REST API backend & tile peta. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- GPS: lokasi pengguna di peta wisata (hanya saat aplikasi dipakai). -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- Kamera: dipakai HANYA oleh fitur admin dokumentasi foto tempat. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Push notification (Android 13+). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+
+    <!-- Kamera tidak wajib: aplikasi tetap bisa dipasang di perangkat tanpa kamera. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+
     <application
-        android:label="kayutangan_heritage"
+        android:label="Kayutangan Heritage"
+        android:allowBackup="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -40,6 +54,11 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Membuka halaman pembayaran DOKU (HTTPS) di browser (url_launcher, Android 11+). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
         </intent>
     </queries>
 </manifest>

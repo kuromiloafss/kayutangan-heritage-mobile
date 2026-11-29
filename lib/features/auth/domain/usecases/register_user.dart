@@ -1,62 +1,71 @@
-import '../entities/user.dart';
-import '../repositories/user_repository.dart';
+import '../../../../core/utils/validators.dart';
+import '../repositories/auth_repository.dart';
 
 class RegisterUser {
-  final UserRepository repository;
+  static const minPasswordLength = 8;
+
+  final AuthRepository repository;
 
   const RegisterUser({required this.repository});
 
-  User execute({
+  Future<void> execute({
     required String name,
     required String email,
     required String phone,
     required String password,
     required String confirmPassword,
     String languageCode = 'id',
-  }) {
+  }) async {
+    final isId = languageCode == 'id';
     final normalizedName = name.trim();
     final normalizedEmail = email.trim();
+    final normalizedPhone = phone.trim();
 
     if (normalizedName.isEmpty || normalizedEmail.isEmpty || password.isEmpty) {
       throw ArgumentError(
-        languageCode == 'id'
+        isId
             ? 'Mohon lengkapi formulir pendaftaran!'
             : 'Please complete the registration form!',
       );
     }
-    if (!_isValidEmail(normalizedEmail)) {
+    if (!Validators.isValidEmail(normalizedEmail)) {
       throw ArgumentError(
-        languageCode == 'id'
-            ? 'Format email tidak valid'
-            : 'Invalid email format',
+        isId ? 'Format email tidak valid' : 'Invalid email format',
+      );
+    }
+    if (normalizedPhone.isNotEmpty &&
+        !Validators.isValidPhone(normalizedPhone)) {
+      throw ArgumentError(
+        isId ? 'Nomor telepon tidak valid' : 'Invalid phone number',
+      );
+    }
+    if (password.length < minPasswordLength) {
+      throw ArgumentError(
+        isId
+            ? 'Kata sandi minimal $minPasswordLength karakter'
+            : 'Password must be at least $minPasswordLength characters',
+      );
+    }
+    // Aturan sama dengan backend: kata sandi harus berisi huruf dan angka.
+    if (!RegExp(r'[A-Za-z]').hasMatch(password) ||
+        !RegExp(r'[0-9]').hasMatch(password)) {
+      throw ArgumentError(
+        isId
+            ? 'Kata sandi harus mengandung huruf dan angka'
+            : 'Password must contain letters and numbers',
       );
     }
     if (password != confirmPassword) {
       throw ArgumentError(
-        languageCode == 'id'
-            ? 'Konfirmasi kata sandi tidak cocok!'
-            : 'Passwords do not match!',
-      );
-    }
-    if (repository.emailExists(normalizedEmail)) {
-      throw StateError(
-        languageCode == 'id'
-            ? 'Email sudah terdaftar'
-            : 'Email is already registered',
+        isId ? 'Konfirmasi kata sandi tidak cocok!' : 'Passwords do not match!',
       );
     }
 
-    final user = User(
+    await repository.register(
       name: normalizedName,
       email: normalizedEmail,
-      phone: phone.trim(),
+      phone: normalizedPhone,
       password: password,
     );
-    repository.saveUser(user);
-    return user;
-  }
-
-  bool _isValidEmail(String email) {
-    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email);
   }
 }

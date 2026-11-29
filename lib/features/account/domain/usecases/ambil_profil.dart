@@ -6,7 +6,5 @@ class AmbilProfil {
 
   const AmbilProfil({required this.repository});
 
-  Profile execute() {
-    return repository.getProfile();
-  }
+  Future<Profile> execute() => repository.getProfile();
 }

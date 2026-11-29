@@ -6,11 +6,11 @@ class AmbilUlasan {
 
   const AmbilUlasan({required this.repository});
 
-  ReviewSummary execute({
+  Future<ReviewSummary> execute({
     required String placeId,
     required double initialRating,
-  }) {
-    final reviews = repository.getReviews(placeId);
+  }) async {
+    final reviews = await repository.getReviews(placeId);
     if (reviews.isEmpty) {
       return ReviewSummary(reviews: reviews, averageRating: initialRating);
     }

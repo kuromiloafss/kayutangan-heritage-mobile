@@ -1,34 +1,62 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/components/app_button.dart';
+import '../../../../core/components/app_card.dart';
+import '../../../../core/components/app_feedback.dart';
+import '../../../../core/components/pattern_background.dart';
+import '../../../../core/components/state_views.dart';
+import '../../../../core/components/text_input.dart';
 import '../../../../core/constants/colors.dart';
-import '../../../../core/constants/assets.dart';
+import '../../../../core/di/app_scope.dart';
+import '../../../../core/localization/app_language.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/utils/validators.dart';
 import '../viewmodels/profile_view_model.dart';
 
 class EditAccountPage extends StatefulWidget {
-  final ProfileViewModel vm;
-
-  const EditAccountPage({super.key, required this.vm});
+  const EditAccountPage({super.key});
 
   @override
   State<EditAccountPage> createState() => _EditAccountPageState();
 }
 
 class _EditAccountPageState extends State<EditAccountPage> {
-  late TextEditingController _nameController;
-  late TextEditingController _emailController;
-  late TextEditingController _phoneController;
-  late TextEditingController _birthDateController;
-  late TextEditingController _domicileController;
+  late final ProfileViewModel _vm = context.deps.profileViewModel;
+  final _formKey = GlobalKey<FormState>();
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _birthDateController = TextEditingController();
+  final _domicileController = TextEditingController();
+  DateTime? _birthDate;
+  bool _initialized = false;
+  bool _dirty = false;
 
   @override
   void initState() {
     super.initState();
-    final profile = widget.vm.profil!;
-    _nameController = TextEditingController(text: profile.name);
-    _emailController = TextEditingController(text: profile.email);
-    _phoneController = TextEditingController(text: profile.phone);
-    _birthDateController = TextEditingController(text: profile.birthDate);
-    _domicileController = TextEditingController(text: profile.domicile);
+    _fillFromProfile();
+    if (!_initialized) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await _vm.ambilDataProfil();
+        if (mounted) setState(_fillFromProfile);
+      });
+    }
+  }
+
+  void _fillFromProfile() {
+    final profile = _vm.profil;
+    if (profile == null || _initialized) return;
+    _nameController.text = profile.name;
+    _emailController.text = profile.email;
+    _phoneController.text = profile.phone;
+    _birthDate = profile.birthDate;
+    _birthDateController.text = profile.birthDate == null
+        ? ''
+        : Formatters.date(profile.birthDate!);
+    _domicileController.text = profile.domicile;
+    _initialized = true;
   }
 
   @override
@@ -41,403 +69,203 @@ class _EditAccountPageState extends State<EditAccountPage> {
     super.dispose();
   }
 
-  // Pemilih Tanggal Lahir
   Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
-      initialDate: DateTime(2000, 7, 12),
-      firstDate: DateTime(1950),
-      lastDate: DateTime.now(),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.primary,
-              onPrimary: Colors.white,
-              onSurface: AppColors.textPrimary,
-            ),
+      initialDate: _birthDate ?? DateTime(now.year - 20),
+      firstDate: DateTime(1920),
+      lastDate: now,
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: const ColorScheme.light(
+            primary: AppColors.primary,
+            onPrimary: Colors.white,
+            onSurface: AppColors.textPrimary,
           ),
-          child: child!,
-        );
-      },
+        ),
+        child: child!,
+      ),
     );
-
-    if (picked != null) {
-      const months = [
-        'Januari',
-        'Februari',
-        'Maret',
-        'April',
-        'Mei',
-        'Juni',
-        'Juli',
-        'Agustus',
-        'September',
-        'Oktober',
-        'November',
-        'Desember',
-      ];
-      setState(() {
-        _birthDateController.text =
-            "${picked.day} ${months[picked.month - 1]} ${picked.year}";
-      });
-    }
+    if (picked == null) return;
+    setState(() {
+      _birthDate = picked;
+      _birthDateController.text = Formatters.date(picked);
+      _dirty = true;
+    });
   }
 
-  void _handleSave() {
-    final saved = widget.vm.ubahDataProfil(
-      name: _nameController.text.trim(),
-      email: _emailController.text.trim(),
-      phone: _phoneController.text.trim(),
-      birthDate: _birthDateController.text.trim(),
-      domicile: _domicileController.text.trim(),
+  Future<void> _handleSave() async {
+    FocusScope.of(context).unfocus();
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    final saved = await _vm.ubahDataProfil(
+      name: _nameController.text,
+      email: _emailController.text,
+      phone: _phoneController.text,
+      birthDate: _birthDate,
+      domicile: _domicileController.text,
     );
+    if (!mounted) return;
     if (!saved) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.vm.pesanError ?? 'Profil tidak dapat disimpan'),
-          backgroundColor: Colors.red.shade700,
-        ),
+      AppSnackbar.error(
+        context,
+        _vm.errorMessage ??
+            AppLanguage.t(
+              'Profil tidak dapat disimpan',
+              'Profile could not be saved',
+            ),
       );
       return;
     }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Perubahan akun berhasil disimpan!'),
-        backgroundColor: Color(0xFF334227),
+    AppSnackbar.success(
+      context,
+      AppLanguage.t(
+        'Perubahan akun berhasil disimpan!',
+        'Account changes saved!',
       ),
     );
-
+    setState(() => _dirty = false);
     Navigator.pop(context);
+  }
+
+  Future<void> _confirmDiscard() async {
+    final discard = await AppDialogs.confirm(
+      context,
+      title: AppLanguage.t('Buang Perubahan?', 'Discard Changes?'),
+      message: AppLanguage.t(
+        'Perubahan yang belum disimpan akan hilang.',
+        'Unsaved changes will be lost.',
+      ),
+      confirmLabel: AppLanguage.t('Buang', 'Discard'),
+      isDestructive: true,
+    );
+    if (discard && mounted) {
+      setState(() => _dirty = false);
+      Navigator.pop(context);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF2E2E2E)),
-          onPressed: () => Navigator.pop(context),
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmDiscard();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(AppLanguage.t('Edit Informasi Akun', 'Edit Account')),
         ),
-        title: const Text(
-          'Informasi Akun',
-          style: TextStyle(
-            color: Color(0xFF2E2E2E),
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        centerTitle: false,
-      ),
-      body: Stack(
-        children: [
-          // 1. Watermark pattern rumah bawah
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: IgnorePointer(
-              child: Opacity(
-                opacity: 0.85,
-                child: Image.asset(AppAssets.pattern, fit: BoxFit.fitWidth),
-              ),
+        body: PatternBackground(
+          child: SafeArea(
+            child: ListenableBuilder(
+              listenable: _vm,
+              builder: (context, _) {
+                if (!_initialized) {
+                  return _vm.hasError
+                      ? ErrorStateView(
+                          message: _vm.errorMessage ?? '',
+                          onRetry: _vm.ambilDataProfil,
+                        )
+                      : const LoadingStateView();
+                }
+                return _buildForm();
+              },
             ),
           ),
+        ),
+      ),
+    );
+  }
 
-          // 2. Form Edit Akun
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 22.0,
-                vertical: 10.0,
-              ),
+  Widget _buildForm() {
+    void markDirty(String _) {
+      // setState agar PopScope.canPop ikut diperbarui.
+      if (!_dirty) setState(() => _dirty = true);
+    }
+
+    return Form(
+      key: _formKey,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ProfileHeaderCard(
+              name: _vm.profil?.displayName ?? '',
+              subtitle: AppLanguage.t('Ubah profil', 'Edit profile'),
+              badge: StatusPill(label: AppLanguage.t('Akun Aktif', 'Active')),
+            ),
+            const SizedBox(height: 18),
+            AppCard(
+              padding: const EdgeInsets.all(AppSpacing.lg),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Kartu Profil Utama Mode Edit
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 20,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2E3D22),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.06),
-                          blurRadius: 14,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        // Avatar dengan Ikon Ubah Foto
-                        Stack(
-                          children: [
-                            Container(
-                              width: 66,
-                              height: 66,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.person_outline_rounded,
-                                size: 40,
-                                color: Color(0xFF2E3D22),
-                              ),
-                            ),
-                            Positioned(
-                              right: 0,
-                              bottom: 0,
-                              child: InkWell(
-                                onTap: () {
-                                  debugPrint("Ubah avatar / upload foto");
-                                },
-                                child: Container(
-                                  width: 22,
-                                  height: 22,
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: const Color(0xFF2E3D22),
-                                      width: 1.5,
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.camera_alt_outlined,
-                                    size: 13,
-                                    color: Color(0xFF2E3D22),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(width: 16),
-
-                        // Nama & Label "Ubah profil"
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.vm.profil!.displayName,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              const Text(
-                                'Ubah profil',
-                                style: TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-
-                              // Badge Akun Aktif
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.18),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      '• ',
-                                      style: TextStyle(
-                                        color: Color(0xFF81C784),
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 11,
-                                      ),
-                                    ),
-                                    Text(
-                                      'Akun Aktif',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                  TextInput(
+                    controller: _nameController,
+                    labelText: AppLanguage.t('Nama Lengkap', 'Full Name'),
+                    hintText: AppLanguage.t('Nama Lengkap', 'Full Name'),
+                    prefixIcon: Icons.person_outline_rounded,
+                    textCapitalization: TextCapitalization.words,
+                    maxLength: 100,
+                    validator: Validators.name,
+                    onChanged: markDirty,
                   ),
-
-                  const SizedBox(height: 18),
-
-                  // Kartu Form Input Field
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFEEEEEE)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.03),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      children: [
-                        _buildInputField(
-                          icon: Icons.person_outline_rounded,
-                          label: 'Nama Lengkap',
-                          controller: _nameController,
-                          onChanged: (val) => setState(() {}),
-                        ),
-                        _buildDivider(),
-
-                        _buildInputField(
-                          icon: Icons.email_outlined,
-                          label: 'Email',
-                          controller: _emailController,
-                        ),
-                        _buildDivider(),
-
-                        _buildInputField(
-                          icon: Icons.phone_outlined,
-                          label: 'Nomor Telepon',
-                          controller: _phoneController,
-                          keyboardType: TextInputType.phone,
-                        ),
-                        _buildDivider(),
-
-                        // Input Tanggal Lahir (Dengan Date Picker)
-                        InkWell(
-                          onTap: _pickBirthDate,
-                          child: IgnorePointer(
-                            child: _buildInputField(
-                              icon: Icons.calendar_today_outlined,
-                              label: 'Tanggal Lahir',
-                              controller: _birthDateController,
-                            ),
-                          ),
-                        ),
-                        _buildDivider(),
-
-                        _buildInputField(
-                          icon: Icons.location_on_outlined,
-                          label: 'Domisili',
-                          controller: _domicileController,
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextInput(
+                    controller: _emailController,
+                    labelText: 'Email',
+                    hintText: 'nama@email.com',
+                    prefixIcon: Icons.email_outlined,
+                    keyboardType: TextInputType.emailAddress,
+                    validator: Validators.email,
+                    onChanged: markDirty,
                   ),
-
-                  const SizedBox(height: 36),
-
-                  // Tombol "Simpan Perubahan"
-                  SizedBox(
-                    width: double.infinity,
-                    height: 50,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      onPressed: _handleSave,
-                      child: const Text(
-                        'Simpan Perubahan',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextInput(
+                    controller: _phoneController,
+                    labelText: AppLanguage.t('Nomor Telepon', 'Phone Number'),
+                    hintText: '08xxxxxxxxxx',
+                    prefixIcon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
+                    validator: (value) =>
+                        Validators.phone(value, isRequired: false),
+                    onChanged: markDirty,
                   ),
-
-                  const SizedBox(height: 80),
+                  const SizedBox(height: AppSpacing.md),
+                  TextInput(
+                    controller: _birthDateController,
+                    labelText: AppLanguage.t('Tanggal Lahir', 'Date of Birth'),
+                    hintText: AppLanguage.t('Pilih tanggal', 'Select date'),
+                    prefixIcon: Icons.calendar_today_outlined,
+                    readOnly: true,
+                    onTap: _pickBirthDate,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextInput(
+                    controller: _domicileController,
+                    labelText: AppLanguage.t('Domisili', 'Domicile'),
+                    hintText: AppLanguage.t('Kota domisili', 'City'),
+                    prefixIcon: Icons.location_on_outlined,
+                    textCapitalization: TextCapitalization.words,
+                    maxLength: 100,
+                    onChanged: markDirty,
+                  ),
                 ],
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInputField({
-    required IconData icon,
-    required String label,
-    required TextEditingController controller,
-    TextInputType keyboardType = TextInputType.text,
-    void Function(String)? onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 8.0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Icon(icon, size: 22, color: const Color(0xFF444444)),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Color(0xFF888888),
-                  ),
-                ),
-                TextField(
-                  controller: controller,
-                  keyboardType: keyboardType,
-                  onChanged: onChanged,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF222222),
-                  ),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(vertical: 4),
-                    border: InputBorder.none,
-                  ),
-                ),
-              ],
+            const SizedBox(height: 36),
+            AppButton(
+              text: AppLanguage.tr('save_changes'),
+              height: 50,
+              isLoading: _vm.isSaving,
+              onPressed: _handleSave,
             ),
-          ),
-        ],
+            const SizedBox(height: 80),
+          ],
+        ),
       ),
-    );
-  }
-
-  Widget _buildDivider() {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 18.0),
-      child: Divider(height: 1, color: Color(0xFFF1F1F1)),
     );
   }
 }

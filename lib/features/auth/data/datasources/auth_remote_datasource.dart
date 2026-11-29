@@ -1,38 +1,59 @@
-import 'package:http/http.dart' as http;
-import 'dart:convert';
+import '../../../../core/error/app_exception.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/network/api_endpoints.dart';
+import '../../../../core/network/api_response.dart';
+import '../../domain/entities/auth_session.dart';
+import '../../domain/entities/user.dart';
+import '../models/user_model.dart';
 
+/// Komunikasi auth ke backend utama (lihat `backend-utama/README.md`):
+/// - `POST /auth/login`    `{identifier, kata_sandi}` → `data: {token, user}`
+/// - `POST /auth/register` `{nama_lengkap, email, nomor_telepon, kata_sandi}`
+/// - `GET  /auth/me`       → `data: user` (memperbarui role/status terkini)
 class AuthRemoteDataSource {
-  // PENTING: Sesuaikan URL ini.
-  // - Jika run di Web / Windows: http://localhost:3000
-  // - Jika run di Android Emulator: http://10.0.2.2:3000
-  // - Jika run di HP Asli (OPPO): http://IP_WIFI_LAPTOP:3000
-  final String baseUrl = 'http://localhost:3000/api/auth';
+  final ApiClient _client;
 
-  Future<bool> registerUser(String nama, String email, String telepon, String password) async {
-    final url = Uri.parse('$baseUrl/register');
-    
-    try {
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'nama_lengkap': nama,
-          'email': email,
-          'nomor_telepon': telepon,
-          'kata_sandi': password,
-        }),
-      );
+  const AuthRemoteDataSource(this._client);
 
-      print('Status API: ${response.statusCode}'); // Cek di terminal VS Code
-      print('Balasan API: ${response.body}');
-
-      if (response.statusCode == 201) {
-        return true; // Sukses daftar
-      } else {
-        throw Exception(jsonDecode(response.body)['message']);
-      }
-    } catch (e) {
-      throw Exception('Gagal nyambung ke server: $e');
+  Future<AuthSession> login({
+    required String identifier,
+    required String password,
+  }) async {
+    final data = ApiResponse.object(
+      await _client.post(
+        ApiEndpoints.login,
+        body: {'identifier': identifier, 'kata_sandi': password},
+      ),
+    );
+    final token = data['token'];
+    if (token is! String || token.isEmpty) {
+      throw const ParsingException(debugMessage: 'Missing access token');
     }
+    return AuthSession(
+      user: UserModel.fromApiJson(data['user']),
+      accessToken: token,
+    );
   }
+
+  Future<void> register({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    ApiResponse.ensureSuccess(
+      await _client.post(
+        ApiEndpoints.register,
+        body: {
+          'nama_lengkap': name,
+          'email': email,
+          'nomor_telepon': phone,
+          'kata_sandi': password,
+        },
+      ),
+    );
+  }
+
+  Future<User> me() async =>
+      UserModel.fromApiJson(ApiResponse.object(await _client.get(ApiEndpoints.me)));
 }

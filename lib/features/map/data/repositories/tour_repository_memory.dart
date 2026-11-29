@@ -1,16 +1,18 @@
+import '../../../category/domain/entities/place.dart';
 import '../../../category/domain/repositories/category_repository.dart';
 import '../../domain/entities/geo_point.dart';
 import '../../domain/entities/tour_route.dart';
 import '../../domain/repositories/tour_repository.dart';
-import '../../../category/domain/entities/place.dart';
 
+/// Titik wisata memakai ulang katalog tempat; rute simulasi bersifat mock
+/// dan dipakai sebagai fallback bila GPS tidak tersedia.
 class TourRepositoryMemory implements TourRepository {
   final CategoryRepository _categoryRepository;
 
-  const TourRepositoryMemory({required CategoryRepository categoryRepository})
-    : _categoryRepository = categoryRepository;
+  const TourRepositoryMemory({required this._categoryRepository});
 
-  static const _tourRoute = TourRoute(
+  /// Pusat peta & jalur simulasi jalan kaki di Kampoeng Heritage Kayutangan.
+  static const defaultTourRoute = TourRoute(
     mapCenter: GeoPoint(latitude: -7.9785, longitude: 112.6305),
     initialUserPosition: GeoPoint(latitude: -7.9788, longitude: 112.6310),
     simulationPath: [
@@ -24,8 +26,8 @@ class TourRepositoryMemory implements TourRepository {
   );
 
   @override
-  List<Place> getTourPlaces() => _categoryRepository.getTourPlaces();
+  Future<List<Place>> getTourPlaces() => _categoryRepository.getTourPlaces();
 
   @override
-  TourRoute getTourRoute() => _tourRoute;
+  Future<TourRoute> getTourRoute() async => defaultTourRoute;
 }

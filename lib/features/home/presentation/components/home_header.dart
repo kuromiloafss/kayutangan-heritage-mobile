@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/assets.dart';
+import '../../../../core/localization/app_language.dart';
 
 class HomeHeader extends StatelessWidget {
-  const HomeHeader({super.key});
+  final VoidCallback onProfileTap;
+
+  const HomeHeader({super.key, required this.onProfileTap});
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // Logo Kajoetangan Heritage
-        Image.asset(AppAssets.logoDashboard, height: 38, fit: BoxFit.contain),
-
-        // Profil Avatar Bulat
+        Image.asset(
+          AppAssets.logoDashboard,
+          height: 38,
+          fit: BoxFit.contain,
+          semanticLabel: 'Kajoetangan Heritage',
+        ),
         Container(
           width: 40,
           height: 40,
@@ -24,10 +29,9 @@ class HomeHeader extends StatelessWidget {
           ),
           child: IconButton(
             padding: EdgeInsets.zero,
+            tooltip: AppLanguage.tr('account'),
             icon: const Icon(Icons.person, color: Color(0xFF424242), size: 24),
-            onPressed: () {
-              // Aksi navigasi ke profil
-            },
+            onPressed: onProfileTap,
           ),
         ),
       ],

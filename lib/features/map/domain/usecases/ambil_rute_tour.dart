@@ -6,5 +6,5 @@ class AmbilRuteTour {
 
   const AmbilRuteTour({required this.repository});
 
-  TourRoute execute() => repository.getTourRoute();
+  Future<TourRoute> execute() => repository.getTourRoute();
 }

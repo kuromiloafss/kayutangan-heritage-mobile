@@ -6,13 +6,13 @@ class AmbilTiket {
 
   const AmbilTiket({required this.repository});
 
-  Ticket execute({required String ticketCode}) {
+  Future<Ticket> execute({required String ticketCode}) async {
     final code = ticketCode.trim();
     if (code.isEmpty) {
       throw ArgumentError('Kode tiket tidak boleh kosong.');
     }
 
-    final ticket = repository.getTicketByCode(code);
+    final ticket = await repository.getTicketByCode(code);
     if (ticket == null) {
       throw StateError('Tiket tidak ditemukan.');
     }

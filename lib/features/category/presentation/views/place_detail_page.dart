@@ -1,641 +1,518 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/components/app_feedback.dart';
+import '../../../../core/components/app_network_image.dart';
+import '../../../../core/components/place_action_buttons.dart';
+import '../../../../core/components/photo_gallery_viewer.dart';
+import '../../../../core/components/state_views.dart';
 import '../../../../core/constants/colors.dart';
+import '../../../../core/di/app_scope.dart';
+import '../../../../core/localization/app_language.dart';
+import '../../../../core/routing/app_routes.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../domain/entities/place.dart';
+import '../../domain/entities/review.dart';
+import '../components/add_review_sheet.dart';
+import '../components/operational_hours.dart';
+import '../components/review_list.dart';
 import '../viewmodels/place_detail_view_model.dart';
 
 class PlaceDetailPage extends StatefulWidget {
-  final PlaceDetailViewModel vm;
-  final String placeId;
-  final String? categoryTitle;
+  final PlaceDetailArgs args;
 
-  const PlaceDetailPage({
-    super.key,
-    required this.vm,
-    required this.placeId,
-    this.categoryTitle,
-  });
+  const PlaceDetailPage({super.key, required this.args});
 
   @override
   State<PlaceDetailPage> createState() => _PlaceDetailPageState();
 }
 
 class _PlaceDetailPageState extends State<PlaceDetailPage> {
-  int _activeImageIndex = 0;
+  late final PlaceDetailViewModel _vm;
   final PageController _pageController = PageController();
+  final ValueNotifier<int> _activeImageIndex = ValueNotifier<int>(0);
 
   @override
   void initState() {
     super.initState();
-    widget.vm.ambilDetail(widget.placeId, categoryTitle: widget.categoryTitle);
+    _vm = context.deps.createPlaceDetailViewModel()
+      ..currentUserId = context.deps.authViewModel.user?.id
+      ..ambilDetail(
+        widget.args.placeId,
+        categoryTitle: widget.args.categoryTitle,
+      );
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    _activeImageIndex.dispose();
+    _vm.dispose();
     super.dispose();
   }
 
-  // Bottom Sheet untuk Input Ulasan Baru
-  void _openAddReviewSheet() {
-    double selectedRating = 5.0;
-    final nameController = TextEditingController();
-    final commentController = TextEditingController();
+  Future<void> _openAddReviewSheet() async {
+    final user = context.deps.authViewModel.user;
+    if (user == null) return;
+    final added = await AddReviewSheet.show(
+      context,
+      vm: _vm,
+      reviewerName: user.name.isEmpty ? user.email : user.name,
+    );
+    if (added == true && mounted) {
+      AppSnackbar.success(
+        context,
+        AppLanguage.t('Terima kasih atas ulasanmu!', 'Thanks for your review!'),
+      );
+    }
+  }
 
-    showModalBottomSheet<void>(
+  Future<void> _deleteReview(Review review) async {
+    final confirmed = await showDialog<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      builder: (dialogContext) => AlertDialog(
+        title: Text(AppLanguage.t('Hapus ulasan?', 'Delete review?')),
+        content: Text(AppLanguage.t('Ulasan dan fotonya akan dihapus.', 'The review and its photos will be deleted.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(AppLanguage.t('Batal', 'Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(AppLanguage.t('Hapus', 'Delete'))),
+        ],
       ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 24,
-                right: 24,
-                top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Handle Bar
-                    Center(
-                      child: Container(
-                        width: 44,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade300,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
+    );
+    if (confirmed != true || !mounted) return;
+    final deleted = await _vm.hapusUlasan(review);
+    if (!mounted) return;
+    if (deleted) {
+      AppSnackbar.success(context, AppLanguage.t('Ulasan dihapus.', 'Review deleted.'));
+    } else {
+      AppSnackbar.error(context, _vm.errorMessage ?? '');
+    }
+  }
 
-                    const Text(
-                      'Tulis Ulasan & Rating',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E1E1E),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Bagikan pengalamanmu berkunjung ke tempat ini',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF757575)),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Rating Star Selector
-                    Center(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List.generate(5, (index) {
-                          return IconButton(
-                            icon: Icon(
-                              index < selectedRating
-                                  ? Icons.star_rounded
-                                  : Icons.star_outline_rounded,
-                              color: const Color(0xFFFFB800),
-                              size: 34,
-                            ),
-                            onPressed: () {
-                              setModalState(() {
-                                selectedRating = index + 1.0;
-                              });
-                            },
-                          );
-                        }),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Input Nama Pengulas
-                    TextField(
-                      controller: nameController,
-                      style: const TextStyle(fontSize: 14),
-                      decoration: InputDecoration(
-                        hintText: 'Nama kamu',
-                        hintStyle: const TextStyle(
-                          fontSize: 13,
-                          color: Colors.grey,
-                        ),
-                        filled: true,
-                        fillColor: const Color(0xFFF9F9F9),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-
-                    // Input Komentar
-                    TextField(
-                      controller: commentController,
-                      maxLines: 3,
-                      style: const TextStyle(fontSize: 14),
-                      decoration: InputDecoration(
-                        hintText: 'Tulis komentar atau ulasan kamu di sini...',
-                        hintStyle: const TextStyle(
-                          fontSize: 13,
-                          color: Colors.grey,
-                        ),
-                        filled: true,
-                        fillColor: const Color(0xFFF9F9F9),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Tombol Kirim
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        onPressed: () {
-                          final added = widget.vm.tambahUlasan(
-                            userName: nameController.text,
-                            rating: selectedRating,
-                            comment: commentController.text,
-                          );
-                          if (!added) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(widget.vm.pesanError ?? ''),
-                                backgroundColor: Colors.red.shade700,
-                              ),
-                            );
-                            return;
-                          }
-                          Navigator.pop(ctx);
-                        },
-                        child: const Text(
-                          'Kirim Ulasan',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
-    ).whenComplete(() {
-      nameController.dispose();
-      commentController.dispose();
-    });
+  /// [withRoute] true = Petunjuk Arah; false = Tampilkan di Maps (lokasi saja).
+  void _openRoute(Place place, {bool withRoute = true}) {
+    if (place.latitude == null || place.longitude == null) {
+      AppSnackbar.info(
+        context,
+        AppLanguage.t(
+          'Koordinat lokasi tempat ini belum tersedia.',
+          'Location coordinates for this place are not available yet.',
+        ),
+      );
+      return;
+    }
+    context.deps.openMapForPlace(place.id, withRoute: withRoute);
   }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.vm,
+      listenable: _vm,
       builder: (context, _) {
-        final place = widget.vm.place;
+        final place = _vm.place;
         if (place == null) {
           return Scaffold(
-            body: Center(
-              child: Text(widget.vm.pesanError ?? 'Tempat tidak tersedia'),
-            ),
+            appBar: AppBar(),
+            body: _vm.hasError
+                ? ErrorStateView(
+                    message: _vm.errorMessage ?? '',
+                    onRetry: _vm.retry,
+                  )
+                : const LoadingStateView(),
           );
         }
-        final screenHeight = MediaQuery.of(context).size.height;
-        return Scaffold(
-          backgroundColor: Colors.white,
-          body: Stack(
-            children: [
-              // 1. Gambar Carousel Header
-              SizedBox(
-                height: screenHeight * 0.40,
-                width: double.infinity,
-                child: PageView.builder(
-                  controller: _pageController,
-                  itemCount: place.images.length,
-                  onPageChanged: (index) {
-                    setState(() {
-                      _activeImageIndex = index;
-                    });
-                  },
-                  itemBuilder: (context, index) {
-                    return Image.network(
-                      place.images[index],
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        color: Colors.grey.shade300,
-                        child: const Icon(
-                          Icons.broken_image,
-                          size: 50,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
+        return _buildContent(context, place);
+      },
+    );
+  }
 
-              // 2. Tombol Back
-              SafeArea(
+  /// Galeri layar penuh (swipe, pinch/double tap zoom, tutup).
+  void _openGallery(Place place, int index) {
+    PhotoGalleryViewer.open(
+      context,
+      images: place.galleryImages,
+      initialIndex: index,
+      title: place.title,
+      isNetwork: place.isNetwork,
+    );
+  }
+
+  Widget _buildContent(BuildContext context, Place place) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    // Seluruh foto tempat dari Backend Utama; tanpa foto -> placeholder (bukan gambar dummy).
+    final images = place.galleryImages;
+    final hasPhotos = images.isNotEmpty;
+
+    return Scaffold(
+      body: Stack(
+        children: [
+          // 1. Carousel gambar header
+          SizedBox(
+            height: screenHeight * 0.40,
+            width: double.infinity,
+            child: hasPhotos
+                ? PageView.builder(
+                    key: const Key('carousel-foto-tempat'),
+                    controller: _pageController,
+                    itemCount: images.length,
+                    onPageChanged: (index) => _activeImageIndex.value = index,
+                    itemBuilder: (context, index) => GestureDetector(
+                      key: Key('foto-tempat-$index'),
+                      onTap: () => _openGallery(place, index),
+                      child: AppNetworkImage(
+                        source: images[index],
+                        isNetwork: place.isNetwork,
+                        width: double.infinity,
+                        height: screenHeight * 0.40,
+                        semanticLabel: '${place.title} ${index + 1}',
+                      ),
+                    ),
+                  )
+                : const _NoPhotoHeader(),
+          ),
+          if (hasPhotos)
+            Positioned(
+              top: 0,
+              right: 0,
+              child: SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16.0,
-                    vertical: 8.0,
-                  ),
-                  child: CircleAvatar(
-                    backgroundColor: Colors.black.withOpacity(0.35),
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      onPressed: () => Navigator.pop(context),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: _activeImageIndex,
+                    builder: (context, active, _) => _PhotoCounter(
+                      current: active + 1,
+                      total: images.length,
+                      onTap: () => _openGallery(place, active),
                     ),
                   ),
                 ),
               ),
+            ),
 
-              // 3. Panel Konten Bawah (Scrollable)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Container(
-                  height: screenHeight * 0.67,
-                  width: double.infinity,
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(32),
+          // 2. Tombol kembali
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: CircleAvatar(
+                backgroundColor: Colors.black.withValues(alpha: 0.35),
+                child: IconButton(
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+            ),
+          ),
+
+          // 3. Panel konten
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Container(
+              height: screenHeight * 0.67,
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 10,
+                    offset: Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 12),
+                  if (hasPhotos && images.length > 1)
+                    ValueListenableBuilder<int>(
+                      valueListenable: _activeImageIndex,
+                      builder: (context, activeIndex, _) => _CarouselDots(
+                        count: images.length,
+                        activeIndex: activeIndex,
+                      ),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black12,
-                        blurRadius: 10,
-                        offset: Offset(0, -4),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
+                      child: _PlaceInfo(
+                        place: place,
+                        vm: _vm,
+                        onAddReview: _openAddReviewSheet,
+                        onOpenRoute: () => _openRoute(place),
+                        onShowOnMap: () => _openRoute(place, withRoute: false),
+                        onDeleteReview: _deleteReview,
+                        onOpenPhoto: (index) => _openGallery(place, index),
                       ),
-                    ],
+                    ),
                   ),
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 12),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-                      // Carousel Dots Indicator
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: List.generate(
-                          place.images.length,
-                          (index) => AnimatedContainer(
-                            duration: const Duration(milliseconds: 250),
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            width: _activeImageIndex == index ? 16 : 6,
-                            height: 5,
-                            decoration: BoxDecoration(
-                              color: _activeImageIndex == index
-                                  ? AppColors.primary
-                                  : Colors.grey.shade300,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                        ),
-                      ),
+/// Penunjuk posisi foto (mis. "2 / 5") — ditekan membuka galeri layar penuh.
+class _PhotoCounter extends StatelessWidget {
+  final int current;
+  final int total;
+  final VoidCallback onTap;
 
-                      // Detail Body
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Judul Tempat
-                              Text(
-                                place.title,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E1E1E),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
+  const _PhotoCounter({required this.current, required this.total, required this.onTap});
 
-                              // Subkategori
-                              Text(
-                                widget.vm.categoryOverride ??
-                                    place.categoryName,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Color(0xFF8D7B68),
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.black.withValues(alpha: 0.45),
+    borderRadius: BorderRadius.circular(20),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.photo_library_outlined, color: Colors.white, size: 16),
+            const SizedBox(width: 6),
+            Text(
+              '$current / $total',
+              key: const Key('penunjuk-foto'),
+              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
-                              // Rating Bintang & Counter Ulasan
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.star_rounded,
-                                    color: Color(0xFFFFB800),
-                                    size: 18,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${widget.vm.averageRating}',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1E1E1E),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '(${widget.vm.reviews.length} ulasan)',
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      color: Color(0xFF757575),
-                                    ),
-                                  ),
-                                ],
-                              ),
+/// Tempat yang belum punya foto di Backend Utama.
+class _NoPhotoHeader extends StatelessWidget {
+  const _NoPhotoHeader();
 
-                              const SizedBox(height: 18),
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('tanpa-foto'),
+    color: AppColors.primarySurfaceAlt,
+    alignment: Alignment.center,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.image_not_supported_outlined, size: 48, color: AppColors.primaryMuted),
+        const SizedBox(height: 8),
+        Text(
+          AppLanguage.t('Belum ada foto untuk tempat ini', 'No photos for this place yet'),
+          style: const TextStyle(fontSize: 13, color: AppColors.primaryDark),
+        ),
+      ],
+    ),
+  );
+}
 
-                              // Deskripsi
-                              const Text(
-                                'Deskripsi',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E1E1E),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                place.description,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF616161),
-                                  height: 1.5,
-                                ),
-                              ),
+class _CarouselDots extends StatelessWidget {
+  final int count;
+  final int activeIndex;
 
-                              const SizedBox(height: 18),
+  const _CarouselDots({required this.count, required this.activeIndex});
 
-                              // Jam Operasional
-                              const Text(
-                                'Jam Operasional',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1E1E1E),
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                place.operationalHours,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF616161),
-                                  height: 1.5,
-                                ),
-                              ),
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(
+        count,
+        (index) => AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          width: activeIndex == index ? 16 : 6,
+          height: 5,
+          decoration: BoxDecoration(
+            color: activeIndex == index
+                ? AppColors.primary
+                : Colors.grey.shade300,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-                              const SizedBox(height: 22),
+class _PlaceInfo extends StatelessWidget {
+  final Place place;
+  final PlaceDetailViewModel vm;
+  final VoidCallback onAddReview;
+  final VoidCallback onOpenRoute;
+  final VoidCallback onShowOnMap;
+  final ValueChanged<Review> onDeleteReview;
+  final ValueChanged<int> onOpenPhoto;
 
-                              // 4. GALERI FOTO PENGUNJUNG
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Galeri Foto',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1E1E1E),
-                                    ),
-                                  ),
-                                  Text(
-                                    '${place.galleryImages.length} Foto',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Color(0xFF8D7B68),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
+  const _PlaceInfo({
+    required this.place,
+    required this.vm,
+    required this.onAddReview,
+    required this.onOpenRoute,
+    required this.onShowOnMap,
+    required this.onDeleteReview,
+    required this.onOpenPhoto,
+  });
 
-                              SizedBox(
-                                height: 85,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: place.galleryImages.length,
-                                  separatorBuilder: (_, __) =>
-                                      const SizedBox(width: 10),
-                                  itemBuilder: (context, index) {
-                                    return ClipRRect(
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: Image.network(
-                                        place.galleryImages[index],
-                                        width: 110,
-                                        height: 85,
-                                        fit: BoxFit.cover,
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-
-                              const SizedBox(height: 24),
-
-                              // 5. SEKSI ULASAN & TOMBOL TAMBAH
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Ulasan Pengunjung',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1E1E1E),
-                                    ),
-                                  ),
-                                  TextButton.icon(
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: AppColors.primary,
-                                      padding: EdgeInsets.zero,
-                                    ),
-                                    onPressed: _openAddReviewSheet,
-                                    icon: const Icon(
-                                      Icons.add_comment_outlined,
-                                      size: 16,
-                                    ),
-                                    label: const Text(
-                                      'Beri Ulasan',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-
-                              // Daftar Review Cards
-                              ListView.separated(
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                itemCount: widget.vm.reviews.length,
-                                separatorBuilder: (_, __) =>
-                                    const SizedBox(height: 10),
-                                itemBuilder: (context, index) {
-                                  final rev = widget.vm.reviews[index];
-                                  return Container(
-                                    padding: const EdgeInsets.all(12),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFFAFAFA),
-                                      borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(
-                                        color: const Color(0xFFEEEEEE),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            Text(
-                                              rev.userName,
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.bold,
-                                                color: Color(0xFF222222),
-                                              ),
-                                            ),
-                                            Text(
-                                              rev.date,
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                color: Color(0xFF9E9E9E),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Row(
-                                          children: List.generate(
-                                            5,
-                                            (starIndex) => Icon(
-                                              starIndex < rev.rating
-                                                  ? Icons.star_rounded
-                                                  : Icons.star_outline_rounded,
-                                              size: 15,
-                                              color: const Color(0xFFFFB800),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          rev.comment,
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Color(0xFF555555),
-                                            height: 1.35,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-
-                              const SizedBox(height: 28),
-
-                              // Tombol Rute Lokasi
-                              SizedBox(
-                                width: double.infinity,
-                                height: 52,
-                                child: ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                  ),
-                                  onPressed: () {
-                                    debugPrint("Navigasi ke Peta/Maps...");
-                                  },
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.location_on_outlined,
-                                        color: Colors.white,
-                                        size: 20,
-                                      ),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'Buka Rute Lokasi',
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+  @override
+  Widget build(BuildContext context) {
+    const bodyStyle = TextStyle(
+      fontSize: 12,
+      color: Color(0xFF616161),
+      height: 1.5,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          place.title,
+          style: const TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          vm.categoryOverride ?? place.categoryName,
+          style: const TextStyle(
+            fontSize: 13,
+            color: AppColors.heritageBrown,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            const Icon(Icons.star_rounded, color: AppColors.star, size: 18),
+            const SizedBox(width: 4),
+            Text(
+              vm.averageRating.toStringAsFixed(1),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              AppLanguage.t(
+                '(${vm.reviews.length} ulasan)',
+                '(${vm.reviews.length} reviews)',
+              ),
+              style: const TextStyle(fontSize: 13, color: Color(0xFF757575)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Text(
+          AppLanguage.t('Deskripsi', 'Description'),
+          style: AppTextStyles.sectionTitle,
+        ),
+        const SizedBox(height: 6),
+        Text(place.description, style: bodyStyle),
+        const SizedBox(height: 18),
+        Text(
+          AppLanguage.t('Jam Operasional', 'Opening Hours'),
+          style: AppTextStyles.sectionTitle,
+        ),
+        const SizedBox(height: 6),
+        OperationalHoursSection(place: place),
+        const SizedBox(height: 22),
+        if (place.galleryImages.isNotEmpty) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                AppLanguage.t('Galeri Foto', 'Photo Gallery'),
+                style: AppTextStyles.sectionTitle,
+              ),
+              Text(
+                AppLanguage.t(
+                  '${place.galleryImages.length} Foto',
+                  '${place.galleryImages.length} Photos',
+                ),
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppColors.heritageBrown,
                 ),
               ),
             ],
           ),
-        );
-      },
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 85,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: place.galleryImages.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) => Semantics(
+                button: true,
+                label: AppLanguage.t('Buka foto ${index + 1}', 'Open photo ${index + 1}'),
+                child: GestureDetector(
+                  key: Key('thumbnail-foto-$index'),
+                  onTap: () => onOpenPhoto(index),
+                  child: AppNetworkImage(
+                    source: place.galleryImages[index],
+                    isNetwork: place.isNetwork,
+                    width: 110,
+                    height: 85,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                AppLanguage.t('Ulasan Pengunjung', 'Visitor Reviews'),
+                style: AppTextStyles.sectionTitle,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.primary,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
+              onPressed: onAddReview,
+              icon: const Icon(Icons.add_comment_outlined, size: 16),
+              label: Text(
+                AppLanguage.t('Beri Ulasan', 'Add Review'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ReviewList(
+          reviews: vm.reviews,
+          canDelete: vm.canDelete,
+          onDelete: onDeleteReview,
+        ),
+        const SizedBox(height: 28),
+        // Satu standar tombol aksi tempat (sama dengan kartu Rekomendasi AI).
+        PlaceActionBar(
+          actions: {
+            PlaceAction.showOnMap: onShowOnMap,
+            PlaceAction.directions: onOpenRoute,
+          },
+        ),
+      ],
     );
   }
 }

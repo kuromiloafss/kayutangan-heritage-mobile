@@ -1,7 +1,10 @@
 import '../entities/profile.dart';
 
 abstract class ProfileRepository {
-  Profile getProfile();
+  Future<Profile> getProfile();
 
-  void saveProfile(Profile profile);
+  Future<Profile> saveProfile(Profile profile);
+
+  /// Membersihkan cache profil (dipanggil saat logout).
+  Future<void> clear();
 }

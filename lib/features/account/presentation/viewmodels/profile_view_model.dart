@@ -1,69 +1,57 @@
-import 'package:flutter/foundation.dart';
-
+import '../../../../core/presentation/base_view_model.dart';
 import '../../domain/entities/profile.dart';
 import '../../domain/usecases/ambil_profil.dart';
 import '../../domain/usecases/ubah_profil.dart';
 
-class ProfileViewModel extends ChangeNotifier {
+class ProfileViewModel extends BaseViewModel {
   final AmbilProfil _ambilProfil;
   final UbahProfil _ubahProfil;
 
-  Profile? profil;
-  String? pesanError;
+  Profile? _profil;
+  bool _isSaving = false;
 
-  ProfileViewModel({
-    required AmbilProfil ambilProfil,
-    required UbahProfil ubahProfil,
-  }) : _ambilProfil = ambilProfil,
-       _ubahProfil = ubahProfil {
-    ambilDataProfil();
-  }
+  ProfileViewModel({required this._ambilProfil, required this._ubahProfil});
 
-  void ambilDataProfil() {
-    pesanError = null;
-    try {
-      profil = _ambilProfil.execute();
-    } on ArgumentError catch (error) {
-      pesanError = error.message.toString();
-    } on StateError catch (error) {
-      pesanError = error.message;
-    }
+  Profile? get profil => _profil;
+  bool get isSaving => _isSaving;
+
+  Future<void> ambilDataProfil() async {
+    final result = await runGuarded(_ambilProfil.execute);
+    if (result != null) _profil = result;
     notifyListeners();
   }
 
-  bool ubahDataProfil({
+  Future<bool> ubahDataProfil({
     required String name,
     required String email,
     required String phone,
-    required String birthDate,
+    required DateTime? birthDate,
     required String domicile,
-  }) {
-    pesanError = null;
-    final currentProfile = profil;
-    if (currentProfile == null) {
-      pesanError = 'Profil tidak tersedia';
-      notifyListeners();
-      return false;
-    }
-    try {
-      profil = _ubahProfil.execute(
+  }) async {
+    if (_isSaving) return false;
+    _isSaving = true;
+    final saved = await runGuarded(
+      () => _ubahProfil.execute(
         profile: Profile(
           name: name,
           email: email,
           phone: phone,
           birthDate: birthDate,
           domicile: domicile,
-          nameFallback: currentProfile.nameFallback,
         ),
-      );
-      notifyListeners();
-      return true;
-    } on ArgumentError catch (error) {
-      pesanError = error.message.toString();
-    } on StateError catch (error) {
-      pesanError = error.message;
-    }
+      ),
+      trackStatus: false,
+    );
+    _isSaving = false;
+    if (saved != null) _profil = saved;
     notifyListeners();
-    return false;
+    return saved != null;
+  }
+
+  /// Dipanggil saat logout agar data pengguna lama tidak tersisa.
+  void reset() {
+    _profil = null;
+    resetStatus();
+    notifyListeners();
   }
 }

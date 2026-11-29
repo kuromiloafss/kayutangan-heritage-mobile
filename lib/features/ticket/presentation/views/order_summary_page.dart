@@ -1,273 +1,156 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/components/app_button.dart';
+import '../../../../core/components/app_feedback.dart';
+import '../../../../core/components/pattern_background.dart';
 import '../../../../core/constants/colors.dart';
-import '../../../../core/constants/assets.dart';
+import '../../../../core/di/app_scope.dart';
+import '../../../../core/localization/app_language.dart';
+import '../../../../core/routing/app_routes.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../domain/entities/order.dart';
+import '../components/ticket_widgets.dart';
 import '../viewmodels/ticket_view_model.dart';
-import 'payment_page.dart';
 
-class OrderSummaryPage extends StatelessWidget {
-  final TicketViewModel vm;
+/// Detail pembelian sebelum memilih metode pembayaran. Fokus pada informasi
+/// tiket (tanpa foto profil pengguna).
+class OrderSummaryPage extends StatefulWidget {
   final Order order;
 
-  const OrderSummaryPage({super.key, required this.vm, required this.order});
+  const OrderSummaryPage({super.key, required this.order});
+
+  @override
+  State<OrderSummaryPage> createState() => _OrderSummaryPageState();
+}
+
+class _OrderSummaryPageState extends State<OrderSummaryPage> {
+  late final TicketViewModel _vm = context.deps.ticketViewModel;
+
+  Order get _order => _vm.pesananSaatIni?.code == widget.order.code ? _vm.pesananSaatIni! : widget.order;
+
+  /// Kembali untuk mengubah pesanan: pesanan yang belum dibayar dibatalkan
+  /// agar tidak menggantung, lalu kembali ke form (isian tetap ada).
+  Future<void> _backToEdit() async {
+    final order = _order;
+    if (order.canPay) await _vm.batalkanPesanan(order);
+    if (mounted) Navigator.pop(context);
+  }
+
+  void _chooseMethod() {
+    Navigator.pushNamed(context, AppRoutes.paymentMethod, arguments: _order);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF2E2E2E)),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text(
-          'Ringkasan Pesanan',
-          style: TextStyle(
-            color: Color(0xFF2E2E2E),
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        centerTitle: false,
-      ),
-      body: Stack(
-        children: [
-          // 1. Watermark Rumah di Bagian Bawah
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: IgnorePointer(
-              child: Opacity(
-                opacity: 0.85,
-                child: Image.asset(AppAssets.pattern, fit: BoxFit.fitWidth),
-              ),
-            ),
-          ),
-
-          // 2. Konten Ringkasan Pesanan
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 24.0,
-                vertical: 12.0,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Info Singkat Tiket Tempat
-                  Row(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _backToEdit();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(AppLanguage.t('Detail Pembelian', 'Purchase Details'))),
+        body: PatternBackground(
+          child: SafeArea(
+            child: ListenableBuilder(
+              listenable: _vm,
+              builder: (context, _) {
+                final order = _order;
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page, vertical: AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(40),
-                        child: Image.network(
-                          'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=200&auto=format&fit=crop',
-                          width: 65,
-                          height: 65,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            width: 65,
-                            height: 65,
-                            color: Colors.grey.shade300,
-                            child: const Icon(Icons.image, color: Colors.grey),
-                          ),
+                      const TicketHeader(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22)),
+                          border: Border.all(color: AppColors.border),
                         ),
-                      ),
-                      const SizedBox(width: 16),
-                      const Expanded(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Kampung Kayutangan\nHeritage',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF1E1E1E),
-                                height: 1.25,
-                              ),
+                            // 1 akun = 1 tiket per tanggal: tanpa jumlah, harga satuan & subtotal.
+                            SummaryRow(AppLanguage.t('Kode Order', 'Order Code'), order.code),
+                            SummaryRow(AppLanguage.t('Tanggal Kunjungan', 'Visit Date'), Formatters.date(order.visitDate)),
+                            SummaryRow(AppLanguage.t('Jenis Tiket', 'Ticket Type'), TicketTypeText.of(order.category)),
+                            SummaryRow(
+                              AppLanguage.t('Total Pembayaran', 'Total Payment'),
+                              Formatters.currency(order.totalPrice),
+                              emphasize: true,
                             ),
-                            SizedBox(height: 4),
-                            Text(
-                              'Tiket masuk',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF8D7B68),
-                              ),
+                            if (order.payment != null)
+                              SummaryRow(AppLanguage.t('Metode Pembayaran', 'Payment Method'), order.payment!.methodLabel),
+                            SummaryRow(
+                              AppLanguage.t('Batas Waktu Pembayaran', 'Payment Deadline'),
+                              order.paymentDeadline == null ? '-' : '${Formatters.wibDateTime(order.paymentDeadline!)} WIB',
+                            ),
+                            SummaryRow(
+                              AppLanguage.t('Status Pembayaran', 'Payment Status'),
+                              OrderStatusText.of(order.status),
+                              isLast: true,
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        AppLanguage.t(
+                          'Tiket berlaku sepanjang tanggal kunjungan dan bisa dipakai keluar-masuk (re-entry) di hari yang sama.',
+                          'The ticket is valid for the whole visit date, including re-entry on the same day.',
+                        ),
+                        style: const TextStyle(fontSize: 12, color: AppColors.textBody, height: 1.4),
+                      ),
+                      const SizedBox(height: 28),
+                      AppButton(
+                        key: const Key('btn-pilih-metode'),
+                        text: AppLanguage.t('Pilih Metode Pembayaran', 'Choose Payment Method'),
+                        trailingIcon: Icons.arrow_forward_rounded,
+                        onPressed: order.canPay ? _chooseMethod : null,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      AppButton(
+                        text: AppLanguage.t('Kembali (Ubah Pesanan)', 'Back (Edit Order)'),
+                        variant: AppButtonVariant.outline,
+                        isLoading: _vm.isCancelling,
+                        onPressed: _backToEdit,
+                      ),
+                      if (!order.canPay && !order.isPaid) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          order.statusMessage,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.danger, fontSize: 12),
+                        ),
+                      ],
+                      const SizedBox(height: 90),
                     ],
                   ),
-
-                  const SizedBox(height: 24),
-                  const Divider(color: Color(0xFFE5E5E5), thickness: 1),
-                  const SizedBox(height: 8),
-
-                  // Rincian Baris Data Pesanan
-                  _buildSummaryRow('Nama Pengunjung', order.visitorName),
-                  _buildSummaryRow('Tanggal Kunjungan', order.visitDate),
-                  _buildSummaryRow('Waktu Kunjungan', order.visitTime),
-                  _buildSummaryRow('Kategori', order.category),
-                  _buildSummaryRow('Jumlah Tiket', '${order.ticketCount}'),
-                  _buildSummaryRow(
-                    'Total Harga',
-                    'Rp ${order.totalPrice.toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.')}',
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Metode Pembayaran
-                  const Text(
-                    'Metode Pembayaran',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF1E1E1E),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Kartu QRIS
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 20,
-                      horizontal: 16,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFECECEC)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.04),
-                          blurRadius: 14,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Stack(
-                      children: [
-                        // Radio button aktif
-                        const Align(
-                          alignment: Alignment.topRight,
-                          child: Icon(
-                            Icons.radio_button_checked,
-                            color: Color(0xFF2E2E2E),
-                            size: 20,
-                          ),
-                        ),
-
-                        // QRIS di tengah
-                        Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text(
-                                'QRIS',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 1.2,
-                                  color: Color(0xFF1E1E1E),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              const Icon(
-                                Icons.qr_code_2_rounded,
-                                size: 80,
-                                color: Color(0xFF334227),
-                              ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                'Bayar dengan Qris dari aplikasi',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF8E8E8E),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 28),
-
-                  // Tombol "Bayar sekarang"
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) =>
-                                PaymentPage(vm: vm, order: order),
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        'Bayar sekarang',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 90),
-                ],
-              ),
+                );
+              },
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSummaryRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF6B6B6B)),
-              ),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF222222),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Divider(color: Color(0xFFF1F1F1), height: 1),
-        ],
+        ),
       ),
     );
   }
 }
+
+/// Teks status pesanan yang mudah dibaca.
+class OrderStatusText {
+  const OrderStatusText._();
+
+  static String of(OrderStatus status) => switch (status) {
+    OrderStatus.awaitingPayment => AppLanguage.t('Menunggu Pembayaran', 'Awaiting Payment'),
+    OrderStatus.paid => AppLanguage.t('Berhasil', 'Paid'),
+    OrderStatus.failed => AppLanguage.t('Gagal', 'Failed'),
+    OrderStatus.cancelled => AppLanguage.t('Dibatalkan', 'Cancelled'),
+    OrderStatus.expired => AppLanguage.t('Kedaluwarsa', 'Expired'),
+    OrderStatus.legacyAwaitingVerification => AppLanguage.t('Menunggu Verifikasi (sistem lama)', 'Awaiting verification (legacy)'),
+  };
+}
+
+/// Pesan galat standar dari ViewModel.
+void showTicketError(BuildContext context, TicketViewModel vm) =>
+    AppSnackbar.error(context, vm.errorMessage ?? AppLanguage.t('Terjadi kesalahan.', 'Something went wrong.'));

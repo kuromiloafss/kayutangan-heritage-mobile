@@ -6,5 +6,5 @@ class AmbilTitikTour {
 
   const AmbilTitikTour({required this.repository});
 
-  List<Place> execute() => repository.getTourPlaces();
+  Future<List<Place>> execute() => repository.getTourPlaces();
 }

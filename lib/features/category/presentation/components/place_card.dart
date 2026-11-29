@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/components/app_button.dart';
+import '../../../../core/components/app_network_image.dart';
 import '../../../../core/constants/colors.dart';
+import '../../../../core/localization/app_language.dart';
 import '../../domain/entities/place.dart';
 
 class PlaceCard extends StatelessWidget {
@@ -19,7 +22,7 @@ class PlaceCard extends StatelessWidget {
         border: Border.all(color: const Color(0xFFEBEBEB)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: AppColors.shadow(0.03),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -28,58 +31,51 @@ class PlaceCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Gambar Tempat Wisata
-          ClipRRect(
+          AppNetworkImage(
+            source: item.imagePath,
+            isNetwork: item.isNetwork,
+            width: double.infinity,
+            height: 160,
+            semanticLabel: item.title,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            child: SizedBox(
-              width: double.infinity,
-              height: 160,
-              child: item.isNetwork
-                  ? Image.network(
-                      item.imagePath,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        color: Colors.grey.shade200,
-                        child: const Icon(
-                          Icons.image_not_supported,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    )
-                  : Image.asset(
-                      item.imagePath,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        color: Colors.grey.shade200,
-                        child: const Icon(
-                          Icons.broken_image,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    ),
-            ),
           ),
-
-          // 2. Info Detail Teks & Tombol
           Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Judul Tempat
-                Text(
-                  item.title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E1E1E),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.star_rounded,
+                      color: AppColors.star,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 2),
+                    Text(
+                      item.initialRating.toStringAsFixed(1),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
-
-                // Deskripsi Singkat
                 Text(
                   item.description,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 12,
                     color: Color(0xFF757575),
@@ -87,40 +83,11 @@ class PlaceCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 16),
-
-                // Tombol "Selengkapnya >"
-                SizedBox(
-                  width: double.infinity,
+                AppButton(
+                  text: AppLanguage.t('Selengkapnya', 'See Details'),
+                  trailingIcon: Icons.chevron_right_rounded,
                   height: 44,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    onPressed: onDetailTap,
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'Selengkapnya',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                        SizedBox(width: 6),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: Colors.white,
-                          size: 20,
-                        ),
-                      ],
-                    ),
-                  ),
+                  onPressed: onDetailTap,
                 ),
               ],
             ),

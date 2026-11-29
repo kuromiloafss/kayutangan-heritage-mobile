@@ -6,7 +6,10 @@ class AmbilPlaceByKategori {
 
   const AmbilPlaceByKategori({required this.repository});
 
-  List<Place> execute({required String categoryTitle}) {
-    return repository.getPlacesByCategory(categoryTitle);
+  Future<List<Place>> execute({required String categoryId}) async {
+    if (categoryId.trim().isEmpty) {
+      throw ArgumentError('Kategori tidak valid');
+    }
+    return repository.getPlacesByCategory(categoryId);
   }
 }

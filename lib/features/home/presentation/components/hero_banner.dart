@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/assets.dart';
+import '../../../../core/localization/app_language.dart';
 
 class HeroBanner extends StatelessWidget {
   const HeroBanner({super.key});
@@ -25,28 +26,34 @@ class HeroBanner extends StatelessWidget {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Colors.black.withOpacity(0.1),
-              Colors.black.withOpacity(0.8),
+              Colors.black.withValues(alpha: 0.1),
+              Colors.black.withValues(alpha: 0.8),
             ],
           ),
         ),
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.end,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Selamat Datang di\nKajoetangan Heritage',
-              style: TextStyle(
+              AppLanguage.t(
+                'Selamat Datang di\nKajoetangan Heritage',
+                'Welcome to\nKajoetangan Heritage',
+              ),
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
                 height: 1.25,
               ),
             ),
-            SizedBox(height: 6),
+            const SizedBox(height: 6),
             Text(
-              'Rasakan pengalaman wisata sejarah\ndengan cara yang lebih modern.',
-              style: TextStyle(
+              AppLanguage.t(
+                'Rasakan pengalaman wisata sejarah\ndengan cara yang lebih modern.',
+                'Experience historical tourism\nin a more modern way.',
+              ),
+              style: const TextStyle(
                 color: Colors.white70,
                 fontSize: 12,
                 height: 1.3,

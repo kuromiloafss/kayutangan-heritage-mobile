@@ -6,7 +6,7 @@ class AmbilKategori {
 
   const AmbilKategori({required this.repository});
 
-  List<Kategori> execute({bool homeOnly = false}) {
+  Future<List<Kategori>> execute({bool homeOnly = false}) {
     return repository.getCategories(homeOnly: homeOnly);
   }
 }

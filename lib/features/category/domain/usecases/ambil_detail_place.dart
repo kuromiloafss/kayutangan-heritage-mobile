@@ -6,8 +6,8 @@ class AmbilDetailPlace {
 
   const AmbilDetailPlace({required this.repository});
 
-  Place execute({required String placeId}) {
-    final place = repository.getPlaceById(placeId);
+  Future<Place> execute({required String placeId}) async {
+    final place = await repository.getPlaceById(placeId);
     if (place == null) {
       throw StateError('Tempat tidak ditemukan');
     }

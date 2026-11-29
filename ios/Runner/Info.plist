@@ -66,5 +66,15 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Lokasi dipakai untuk menampilkan posisi Anda di peta wisata Kayutangan dan menghitung jarak ke tempat wisata.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Kamera dipakai admin untuk mendokumentasikan foto tempat wisata.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Akses galeri dibutuhkan saat menyimpan atau memilih foto dokumentasi tempat wisata.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 </dict>
 </plist>
