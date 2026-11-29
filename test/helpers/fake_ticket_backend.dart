@@ -7,7 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 class FakeTicketBackend {
-  bool buka;
+  /// Jam kunjungan HARI INI sudah berakhir (mis. server pukul 20.00 WIB, Selasa).
+  bool kunjunganHariIniBerakhir;
   String hariIni;
   String waktuServer;
   bool pembayaranTersedia;
@@ -17,7 +18,7 @@ class FakeTicketBackend {
   int _seq = 0;
 
   FakeTicketBackend({
-    this.buka = true,
+    this.kunjunganHariIniBerakhir = false,
     this.hariIni = '2026-12-01',
     this.waktuServer = '2026-12-01T03:00:00.000Z', // 10.00 WIB
     this.pembayaranTersedia = true,
@@ -50,18 +51,25 @@ class FakeTicketBackend {
       {'kode': 'bca_va', 'nama': 'BCA Virtual Account', 'grup': 'Virtual Account'},
       {'kode': 'gopay', 'nama': 'GoPay', 'grup': 'E-Wallet'},
     ],
+    // Pembelian 24 jam; jam kunjungan sesuai HARI pada tanggal kunjungan.
     'jadwal_pembelian': {
-      'buka': buka,
+      'buka': true,
       'zona_waktu': 'Asia/Jakarta',
       'waktu_server': waktuServer,
       'tanggal_hari_ini': hariIni,
-      'tanggal_default': buka ? hariIni : '2026-12-02',
+      'tanggal_default': kunjunganHariIniBerakhir ? '2026-12-02' : hariIni,
       'jam_buka': '07:00',
       'jam_tutup': '19:30',
-      'dibuka_lagi_pada': buka ? null : '2026-12-02T00:00:00.000Z',
-      'pesan': buka
-          ? 'Pembelian dibuka sampai 19.30 WIB.'
-          : 'Waktu pembelian tiket hari ini sudah berakhir (19.30 WIB). Pembelian dibuka kembali besok pukul 07.00 WIB.',
+      'kunjungan_hari_ini_berakhir': kunjunganHariIniBerakhir,
+      'dibuka_lagi_pada': null,
+      'pesan': kunjunganHariIniBerakhir
+          ? 'Pembelian tiket tersedia 24 jam. Jam kunjungan hari ini sudah berakhir (19.30 WIB), pilih tanggal kunjungan lain.'
+          : 'Pembelian tiket tersedia 24 jam.',
+    },
+    'jadwal_kunjungan': {
+      'zona_waktu': 'Asia/Jakarta',
+      'senin_jumat': {'buka': '07:00', 'tutup': '19:30'},
+      'sabtu_minggu': {'buka': '07:00', 'tutup': '22:00'},
     },
   };
 
@@ -104,6 +112,7 @@ class FakeTicketBackend {
     'nama_pengunjung': 'Nina',
     'tanggal_kunjungan': tanggal,
     'waktu_kunjungan': '09:30',
+    'jam_kunjungan': jamKunjungan(tanggal),
     'kategori_pengunjung': 'Turis',
     'jumlah_tiket': jumlah,
     'harga_satuan': 15000,
@@ -117,6 +126,22 @@ class FakeTicketBackend {
     'metode_pembayaran': 'QRIS',
     'dibayar_pada': '2026-12-01T03:05:00.000Z',
   };
+
+  /// Jam kunjungan untuk tanggal (seperti backend `jam_kunjungan`).
+  static Map<String, dynamic> jamKunjungan(String tanggal) {
+    final d = DateTime.parse(tanggal);
+    final weekend = d.weekday == DateTime.saturday || d.weekday == DateTime.sunday;
+    const hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+    final tutup = weekend ? '22:00' : '19:30';
+    return {
+      'tanggal': tanggal,
+      'hari': hari[d.weekday - 1],
+      'jenis': weekend ? 'weekend' : 'weekday',
+      'buka': '07:00',
+      'tutup': tutup,
+      'teks': '07.00–${tutup.replaceAll(':', '.')} WIB',
+    };
+  }
 
   Future<http.Response> handle(http.Request request) async {
     requests.add(request);
@@ -152,8 +177,17 @@ class FakeTicketBackend {
       });
     }
     if (key == 'POST /tiket/beli') {
-      if (!buka) return fail(422, 'PURCHASE_CLOSED', info()['jadwal_pembelian']['pesan'] as String);
       final body = jsonDecode(request.body) as Map<String, dynamic>;
+      // Validasi jam kunjungan seperti backend (hari pada tanggal kunjungan).
+      final tgl = body['tanggal_kunjungan'] as String;
+      final jam = jamKunjungan(tgl);
+      if (tgl == hariIni && kunjunganHariIniBerakhir) {
+        return fail(422, 'JAM_KUNJUNGAN_BERAKHIR', 'Jam kunjungan hari ini sudah berakhir (19.30 WIB). Silakan pilih tanggal kunjungan lain.');
+      }
+      final w = (body['waktu_kunjungan'] as String).substring(0, 5);
+      if (w.compareTo(jam['buka'] as String) < 0 || w.compareTo(jam['tutup'] as String) > 0) {
+        return fail(400, 'VALIDATION_ERROR', 'Jam kunjungan ${jam['hari']} adalah ${jam['teks']}. Pilih waktu di dalam jam kunjungan.');
+      }
       // 1 akun = 1 tiket per tanggal kunjungan (seperti backend).
       final sudah = pesanan.values.where(
         (p) => p['tanggal_kunjungan'] == body['tanggal_kunjungan'] && ['MENUNGGU_PEMBAYARAN', 'GAGAL', 'DIBAYAR'].contains(p['status']),
@@ -173,6 +207,7 @@ class FakeTicketBackend {
         'nama_pemesan': body['nama_pengunjung'],
         'tanggal_kunjungan': body['tanggal_kunjungan'],
         'waktu_kunjungan': body['waktu_kunjungan'],
+        'jam_kunjungan': jamKunjungan(body['tanggal_kunjungan'] as String),
         'kategori_pengunjung': body['kategori_pengunjung'],
         'jumlah_tiket': jumlah,
         'harga_satuan': harga,

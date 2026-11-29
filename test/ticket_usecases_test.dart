@@ -57,10 +57,26 @@ void main() {
     expect(info.paymentMethods.map((m) => m.code), ['qris', 'bca_va', 'gopay']);
     expect(await repo.getPricePerTicket('Turis'), 15000);
 
-    final closed = await AmbilInfoPembelian(repository: repoFor(FakeTicketBackend(buka: false))).execute();
-    expect(closed.schedule.isOpen, isFalse);
-    expect(closed.schedule.defaultVisitDate, DateTime(2026, 12, 2));
-    expect(closed.schedule.message, contains('sudah berakhir'));
+    // Jadwal kunjungan dari server: weekday 07.00–19.30, weekend 07.00–22.00.
+    final selasa = info.schedule.visitSchedule.forDate(DateTime(2026, 12, 1));
+    expect((selasa.day, selasa.open, selasa.close, selasa.weekend), ('Selasa', '07:00', '19:30', false));
+    final sabtu = info.schedule.visitSchedule.forDate(DateTime(2026, 12, 5));
+    expect((sabtu.day, sabtu.close, sabtu.weekend), ('Sabtu', '22:00', true));
+    final minggu = info.schedule.visitSchedule.forDate(DateTime(2026, 12, 6));
+    expect((minggu.day, minggu.close, minggu.weekend), ('Minggu', '22:00', true));
+    expect(selasa.contains(7, 0), isTrue);
+    expect(selasa.contains(19, 30), isTrue);
+    expect(selasa.contains(19, 31), isFalse);
+    expect(selasa.contains(6, 59), isFalse);
+    expect(sabtu.contains(21, 59), isTrue);
+    expect(sabtu.contains(22, 1), isFalse);
+
+    // Setelah jam kunjungan hari ini berakhir: pembelian TETAP dibuka (24 jam), default besok.
+    final malam = await AmbilInfoPembelian(repository: repoFor(FakeTicketBackend(kunjunganHariIniBerakhir: true))).execute();
+    expect(malam.schedule.isOpen, isTrue);
+    expect(malam.schedule.todayVisitEnded, isTrue);
+    expect(malam.schedule.defaultVisitDate, DateTime(2026, 12, 2));
+    expect(malam.schedule.message, contains('24 jam'));
   });
 
   test('buat pesanan: validasi input & body ke server (tanpa user_id/total dari klien)', () async {
@@ -196,12 +212,24 @@ void main() {
     expect(vm.riwayatTransaksi.map((o) => o.code), contains(order.code));
   });
 
-  test('pembelian ditolak server di luar jam -> pesan jelas, info disegarkan', () async {
-    final vm = vmFor(repoFor(FakeTicketBackend(buka: false)));
-    final order = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 2), visitTime: '09:30', category: 'Turis');
-    expect(order, isNull);
-    expect(vm.errorMessage, contains('sudah berakhir'));
-    expect(vm.infoPembelian?.schedule.isOpen, isFalse);
+  test('pembelian 24 jam: malam hari tetap bisa untuk tanggal lain; tiket hari ini ditolak bila jam kunjungan berakhir', () async {
+    final vm = vmFor(repoFor(FakeTicketBackend(kunjunganHariIniBerakhir: true)));
+    final besok = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 2), visitTime: '09:30', category: 'Turis');
+    expect(besok, isNotNull);
+    expect(besok!.visitHours?.day, 'Rabu');
+    expect(besok.visitHours?.close, '19:30');
+    final hariIni = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '10:00', category: 'Lokal');
+    expect(hariIni, isNull);
+    expect(vm.errorMessage, contains('Jam kunjungan hari ini sudah berakhir'));
+  });
+
+  test('jam kunjungan divalidasi server sesuai hari: weekday 19.31 ditolak, Sabtu 21.00 boleh', () async {
+    final vm = vmFor(repoFor(FakeTicketBackend()));
+    expect(await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 3), visitTime: '19:31', category: 'Turis'), isNull);
+    expect(vm.errorMessage, contains('07.00–19.30 WIB'));
+    final sabtu = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 5), visitTime: '21:00', category: 'Turis');
+    expect(sabtu?.visitHours?.day, 'Sabtu');
+    expect(sabtu?.visitHours?.close, '22:00');
   });
 
   test('batalkan pesanan (kembali ubah pesanan)', () async {

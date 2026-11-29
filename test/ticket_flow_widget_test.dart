@@ -55,16 +55,34 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   }
 
-  testWidgets('di luar jam pembelian: pesan "sudah berakhir", tombol nonaktif, tanggal default dari server', (tester) async {
-    final backend = FakeTicketBackend(buka: false);
+  testWidgets('pembelian 24 jam: setelah jam kunjungan hari ini berakhir tombol TETAP aktif, default besok, jam kunjungan sesuai hari', (tester) async {
+    final backend = FakeTicketBackend(kunjunganHariIniBerakhir: true);
     await pump(tester, backend, const TicketPage());
-    expect(find.byKey(const Key('purchase-closed')), findsOneWidget);
-    expect(find.text('Waktu pembelian sudah berakhir'), findsOneWidget);
-    expect(find.textContaining('dibuka kembali besok'), findsOneWidget);
+    expect(find.byKey(const Key('purchase-closed')), findsNothing);
+    expect(find.textContaining('Pembelian tiket tersedia 24 jam'), findsOneWidget);
+    expect(find.byKey(const Key('kunjungan-hari-ini-berakhir')), findsOneWidget);
     expect(find.text('2 Desember 2026'), findsOneWidget); // default = besok (server)
+    expect(tester.widget<Text>(find.byKey(const Key('jam-kunjungan-terpilih'))).data, 'Rabu, 2 Desember 2026 · 07.00–19.30 WIB');
+    expect(find.textContaining('jam pembelian'), findsNothing);
+    expect(find.textContaining('Pembelian dibuka hingga'), findsNothing);
     final button = tester.widget<AppButton>(find.ancestor(of: find.text('Lanjutkan pembayaran'), matching: find.byType(AppButton)));
-    expect(button.onPressed, isNull);
-    expect(backend.requests.where((r) => r.url.path == '/api/tiket/beli'), isEmpty);
+    expect(button.onPressed, isNotNull);
+    await unmount(tester);
+  });
+
+  testWidgets('ganti tanggal kunjungan weekday -> Sabtu -> Minggu: info jam kunjungan ikut berubah', (tester) async {
+    final backend = FakeTicketBackend();
+    await pump(tester, backend, const TicketPage());
+    String jam() => tester.widget<Text>(find.byKey(const Key('jam-kunjungan-terpilih'))).data!;
+    expect(jam(), 'Selasa, 1 Desember 2026 · 07.00–19.30 WIB');
+    for (final (hari, harapan) in [('5', 'Sabtu, 5 Desember 2026 · 07.00–22.00 WIB'), ('6', 'Minggu, 6 Desember 2026 · 07.00–22.00 WIB'), ('3', 'Kamis, 3 Desember 2026 · 07.00–19.30 WIB')]) {
+      await tester.tap(find.text(jam().split(' · ').first.split(', ').last)); // field tanggal
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(hari));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(jam(), harapan);
+    }
     await unmount(tester);
   });
 
@@ -87,7 +105,7 @@ void main() {
     expect(find.byType(OrderSummaryPage), findsOneWidget);
     final kode = backend.pesanan.keys.single;
     expect(find.text(kode), findsOneWidget);
-    for (final label in ['Kode Order', 'Tanggal Kunjungan', 'Jenis Tiket', 'Total Pembayaran', 'Batas Waktu Pembayaran', 'Status Pembayaran']) {
+    for (final label in ['Kode Order', 'Tanggal Kunjungan', 'Jam Kunjungan', 'Jenis Tiket', 'Total Pembayaran', 'Batas Waktu Pembayaran', 'Status Pembayaran']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     // 1 tiket per tanggal: ringkasan tanpa jumlah, harga satuan, subtotal.
@@ -95,6 +113,7 @@ void main() {
       expect(find.text(label), findsNothing, reason: label);
     }
     expect(find.text('Tiket Masuk · Pengunjung Lokal'), findsOneWidget);
+    expect(find.text('Selasa · 07.00–19.30 WIB'), findsOneWidget, reason: 'jam kunjungan sesuai hari tanggal kunjungan');
     expect(find.text('Menunggu Pembayaran'), findsOneWidget);
     expect(find.byType(AppNetworkImage), findsNothing, reason: 'tidak ada foto profil di ringkasan');
     expect(links.opened, isEmpty, reason: 'belum diarahkan ke pembayaran');
@@ -145,7 +164,7 @@ void main() {
       expect(find.descendant(of: find.byKey(const Key('bukti-pembelian')), matching: find.byIcon(icon)), findsOneWidget, reason: '$icon');
     }
     expect(find.byKey(const Key('ticket-qr')), findsOneWidget);
-    for (final label in ['Nomor Transaksi', 'Kode Tiket', 'Nama Pemesan', 'Tanggal Kunjungan', 'Jenis Tiket', 'Total Pembayaran', 'Metode Pembayaran', 'Waktu Pembayaran', 'Status Pembayaran']) {
+    for (final label in ['Nomor Transaksi', 'Kode Tiket', 'Nama Pemesan', 'Tanggal Kunjungan', 'Jam Kunjungan', 'Jenis Tiket', 'Total Pembayaran', 'Metode Pembayaran', 'Waktu Pembayaran', 'Status Pembayaran']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(find.text(kode), findsOneWidget);

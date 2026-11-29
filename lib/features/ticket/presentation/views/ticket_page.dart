@@ -13,6 +13,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/utils/validators.dart';
 import '../../domain/entities/order.dart';
+import '../../domain/entities/purchase_info.dart';
 import '../viewmodels/ticket_view_model.dart';
 
 /// Tab Beli Tiket.
@@ -91,8 +92,11 @@ class _TicketPageState extends State<TicketPage> {
       await _loadInfo();
       return;
     }
-    // Rentang tanggal mengikuti tanggal server, bukan jam perangkat.
-    final first = info.schedule.today;
+    // Rentang tanggal mengikuti tanggal server, bukan jam perangkat. Bila jam
+    // kunjungan hari ini sudah berakhir, tanggal paling awal = besok.
+    final first = info.schedule.todayVisitEnded
+        ? info.schedule.today.add(const Duration(days: 1))
+        : info.schedule.today;
     final last = first.add(Duration(days: info.maxDaysAhead));
     final initial = _visitDate == null || _visitDate!.isBefore(first) || _visitDate!.isAfter(last)
         ? info.schedule.defaultVisitDate
@@ -109,10 +113,29 @@ class _TicketPageState extends State<TicketPage> {
     _setDate(picked);
   }
 
+  /// Jam kunjungan untuk tanggal terpilih (dari jadwal server).
+  VisitHours? get _visitHours {
+    final info = _vm.infoPembelian;
+    final date = _visitDate;
+    if (info == null || date == null) return null;
+    return info.schedule.visitSchedule.forDate(date);
+  }
+
   Future<void> _pickTime() async {
+    final hours = _visitHours;
+    var initial = _visitTime ?? const TimeOfDay(hour: 9, minute: 0);
+    if (hours != null && !hours.contains(initial.hour, initial.minute)) {
+      initial = TimeOfDay(hour: hours.openMinutes ~/ 60, minute: hours.openMinutes % 60);
+    }
     final picked = await showTimePicker(
       context: context,
-      initialTime: _visitTime ?? const TimeOfDay(hour: 9, minute: 0),
+      helpText: hours == null
+          ? null
+          : AppLanguage.t(
+              'Jam kunjungan ${Formatters.time(hours.open)}–${Formatters.time(hours.close)} WIB',
+              'Visiting hours ${Formatters.time(hours.open)}–${Formatters.time(hours.close)} WIB',
+            ),
+      initialTime: initial,
       builder: (context, child) =>
           Theme(data: _pickerTheme(context), child: child!),
     );
@@ -133,7 +156,14 @@ class _TicketPageState extends State<TicketPage> {
         'Visit time is required',
       );
     }
-    // Tiket berlaku sepanjang tanggal kunjungan; validasi dilakukan server.
+    // Harus di dalam jam kunjungan HARI pada tanggal kunjungan (dicek ulang server).
+    final hours = _visitHours;
+    if (hours != null && !hours.contains(time.hour, time.minute)) {
+      return AppLanguage.t(
+        'Pilih waktu antara ${Formatters.time(hours.open)}–${Formatters.time(hours.close)} WIB (jam kunjungan ${hours.day ?? ''}).',
+        'Choose a time between ${Formatters.time(hours.open)}–${Formatters.time(hours.close)} WIB.',
+      );
+    }
     return null;
   }
 
@@ -177,6 +207,7 @@ class _TicketPageState extends State<TicketPage> {
                     listenable: _vm,
                     builder: (context, _) => _PurchaseScheduleCard(
                       vm: _vm,
+                      selectedDate: _visitDate,
                       onRetry: _loadInfo,
                     ),
                   ),
@@ -188,7 +219,8 @@ class _TicketPageState extends State<TicketPage> {
                   ListenableBuilder(
                     listenable: _vm,
                     builder: (context, _) {
-                      final open = _vm.infoPembelian?.schedule.isOpen ?? false;
+                      // Pembelian 24 jam: tombol aktif setelah info dari server dimuat.
+                      final ready = _vm.infoPembelian != null;
                       return AppButton(
                         text: AppLanguage.t(
                           'Lanjutkan pembayaran',
@@ -196,7 +228,7 @@ class _TicketPageState extends State<TicketPage> {
                         ),
                         trailingIcon: Icons.arrow_forward_rounded,
                         isLoading: _vm.isSubmittingOrder,
-                        onPressed: open ? _submit : null,
+                        onPressed: ready ? _submit : null,
                       );
                     },
                   ),
@@ -490,12 +522,14 @@ class _CategoryButton extends StatelessWidget {
   }
 }
 
-/// Jam pembelian dari server (WIB): terbuka / sudah berakhir.
+/// Pembelian tiket 24 jam + jam kunjungan sesuai HARI pada tanggal yang
+/// dipilih (jadwal dari server, WIB). Berubah otomatis saat tanggal diganti.
 class _PurchaseScheduleCard extends StatelessWidget {
   final TicketViewModel vm;
+  final DateTime? selectedDate;
   final VoidCallback onRetry;
 
-  const _PurchaseScheduleCard({required this.vm, required this.onRetry});
+  const _PurchaseScheduleCard({required this.vm, required this.selectedDate, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -527,56 +561,58 @@ class _PurchaseScheduleCard extends StatelessWidget {
       );
     }
     final s = info.schedule;
-    final open = s.isOpen;
-    final hours = AppLanguage.t(
-      'Senin–Jumat 07.00–19.30 WIB · Sabtu–Minggu 07.00–22.00 WIB',
-      'Mon–Fri 07.00–19.30 WIB · Sat–Sun 07.00–22.00 WIB',
-    );
+    final date = selectedDate ?? s.defaultVisitDate;
+    final hours = s.visitSchedule.forDate(date);
+    final wd = s.visitSchedule.weekday;
+    final we = s.visitSchedule.weekend;
+    String rentang(VisitHours h) => '${Formatters.time(h.open)}–${Formatters.time(h.close)} WIB';
     return Semantics(
       liveRegion: true,
       child: Container(
-        key: Key(open ? 'purchase-open' : 'purchase-closed'),
+        key: const Key('purchase-open'),
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: open ? AppColors.primarySurfaceAlt : const Color(0xFFFDECEA),
+          color: AppColors.primarySurfaceAlt,
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          border: Border.all(color: open ? Colors.transparent : const Color(0xFFE5A29B)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              open ? Icons.schedule_rounded : Icons.block_rounded,
-              color: open ? AppColors.primaryDark : AppColors.danger,
-              size: 22,
-            ),
+            const Icon(Icons.schedule_rounded, color: AppColors.primaryDark, size: 22),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    open
-                        ? AppLanguage.t(
-                            'Pembelian dibuka hingga ${Formatters.time(s.closeTime)} WIB',
-                            'Purchases open until ${Formatters.time(s.closeTime)} WIB',
-                          )
-                        : AppLanguage.t('Waktu pembelian sudah berakhir', 'Purchase time has ended'),
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: open ? AppColors.textPrimary : AppColors.danger,
-                    ),
+                    AppLanguage.t('Jam kunjungan', 'Visiting hours'),
+                    style: const TextStyle(fontSize: 11, color: AppColors.textBody),
                   ),
-                  if (!open) ...[
-                    const SizedBox(height: 4),
-                    Text(s.message, style: const TextStyle(fontSize: 12, color: Color(0xFF5A1F1A))),
-                  ],
+                  const SizedBox(height: 2),
+                  Text(
+                    '${hours.day ?? ''}, ${Formatters.date(date)} · ${rentang(hours)}',
+                    key: const Key('jam-kunjungan-terpilih'),
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                  ),
                   const SizedBox(height: 4),
                   Text(
-                    '$hours\n${AppLanguage.t('Mengikuti jam server, bukan jam perangkat.', 'Based on server time, not your device clock.')}',
+                    AppLanguage.t(
+                      'Senin–Jumat ${rentang(wd)} · Sabtu–Minggu ${rentang(we)}\nPembelian tiket tersedia 24 jam.',
+                      'Mon–Fri ${rentang(wd)} · Sat–Sun ${rentang(we)}\nTickets can be purchased 24 hours a day.',
+                    ),
                     style: const TextStyle(fontSize: 11, color: AppColors.textBody, height: 1.35),
                   ),
+                  if (s.todayVisitEnded) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      AppLanguage.t(
+                        'Jam kunjungan hari ini sudah berakhir — pilih tanggal kunjungan mulai besok.',
+                        "Today's visiting hours have ended — choose a visit date from tomorrow.",
+                      ),
+                      key: const Key('kunjungan-hari-ini-berakhir'),
+                      style: const TextStyle(fontSize: 11, color: AppColors.warning, height: 1.35),
+                    ),
+                  ],
                 ],
               ),
             ),

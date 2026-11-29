@@ -151,7 +151,8 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                             icon: Icons.calendar_today_outlined,
                             title: AppLanguage.t('Tanggal Kunjungan', 'Visit Date'),
                             value: Formatters.date(ticket.visitDate),
-                            subValue: AppLanguage.t('Berlaku sepanjang hari ini', 'Valid all day'),
+                            // Jam kunjungan sesuai hari pada tanggal kunjungan (dari server).
+                            subValue: AppLanguage.t('Jam kunjungan ${visitHoursText(ticket.visitHours)}', 'Visiting hours ${visitHoursText(ticket.visitHours)}'),
                           ),
                         ),
                         Expanded(

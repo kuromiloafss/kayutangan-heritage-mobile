@@ -10,9 +10,54 @@ class PaymentMethod {
   const PaymentMethod({required this.code, required this.name, required this.group});
 }
 
-/// Jam pembelian dari server (WIB). Aplikasi tidak memakai jam perangkat
-/// untuk memutuskan boleh/tidaknya membeli.
+/// Jam kunjungan satu hari (WIB), format `HH:mm`.
+class VisitHours {
+  /// Nama hari (Indonesia) bila dikirim server, mis. "Sabtu".
+  final String? day;
+  final String open;
+  final String close;
+  final bool weekend;
+
+  const VisitHours({this.day, required this.open, required this.close, required this.weekend});
+
+  int get openMinutes => _menit(open);
+  int get closeMinutes => _menit(close);
+
+  /// Waktu `HH:mm` di dalam jam kunjungan (batas akhir inklusif).
+  bool contains(int hour, int minute) {
+    final m = hour * 60 + minute;
+    return m >= openMinutes && m <= closeMinutes;
+  }
+
+  static int _menit(String hhmm) {
+    final p = hhmm.split(':');
+    return int.parse(p[0]) * 60 + int.parse(p[1]);
+  }
+}
+
+/// Jadwal kunjungan mingguan dari server: Senin–Jumat & Sabtu–Minggu.
+/// Jam kunjungan ditentukan HARI pada tanggal kunjungan (bukan tanggal beli).
+class VisitSchedule {
+  final VisitHours weekday;
+  final VisitHours weekend;
+
+  const VisitSchedule({required this.weekday, required this.weekend});
+
+  static const _hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+
+  /// Jam kunjungan untuk tanggal kunjungan tertentu.
+  VisitHours forDate(DateTime date) {
+    final isWeekend = date.weekday == DateTime.saturday || date.weekday == DateTime.sunday;
+    final j = isWeekend ? weekend : weekday;
+    return VisitHours(day: _hari[date.weekday - 1], open: j.open, close: j.close, weekend: isWeekend);
+  }
+}
+
+/// Info waktu pembelian dari server (WIB). Pembelian tersedia 24 jam; yang
+/// dibatasi adalah JAM KUNJUNGAN sesuai hari pada tanggal kunjungan. Aplikasi
+/// tidak memakai jam perangkat.
 class PurchaseSchedule {
+  /// Selalu true (pembelian 24 jam); dipertahankan untuk kompatibilitas.
   final bool isOpen;
 
   /// Tanggal hari ini menurut server (WIB).
@@ -26,6 +71,12 @@ class PurchaseSchedule {
   final DateTime serverTime;
   final DateTime? reopensAt;
 
+  /// Jadwal kunjungan mingguan (dari server).
+  final VisitSchedule visitSchedule;
+
+  /// Jam kunjungan HARI INI sudah berakhir (tiket hari ini tidak bisa dibeli).
+  final bool todayVisitEnded;
+
   const PurchaseSchedule({
     required this.isOpen,
     required this.today,
@@ -34,6 +85,8 @@ class PurchaseSchedule {
     required this.closeTime,
     required this.message,
     required this.serverTime,
+    required this.visitSchedule,
+    this.todayVisitEnded = false,
     this.reopensAt,
   });
 }

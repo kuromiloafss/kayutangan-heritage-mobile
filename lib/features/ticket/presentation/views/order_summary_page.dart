@@ -74,6 +74,7 @@ class _OrderSummaryPageState extends State<OrderSummaryPage> {
                             // 1 akun = 1 tiket per tanggal: tanpa jumlah, harga satuan & subtotal.
                             SummaryRow(AppLanguage.t('Kode Order', 'Order Code'), order.code),
                             SummaryRow(AppLanguage.t('Tanggal Kunjungan', 'Visit Date'), Formatters.date(order.visitDate)),
+                            SummaryRow(AppLanguage.t('Jam Kunjungan', 'Visiting Hours'), visitHoursText(order.visitHours)),
                             SummaryRow(AppLanguage.t('Jenis Tiket', 'Ticket Type'), TicketTypeText.of(order.category)),
                             SummaryRow(
                               AppLanguage.t('Total Pembayaran', 'Total Payment'),

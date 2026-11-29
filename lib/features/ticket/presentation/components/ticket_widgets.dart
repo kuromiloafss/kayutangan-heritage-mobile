@@ -3,6 +3,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../../core/constants/colors.dart';
 import '../../../../core/localization/app_language.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../domain/entities/purchase_info.dart';
 import '../../domain/entities/ticket.dart';
 
 /// Header hijau "Akses Tiket Wisata" yang dipakai di Tiket Saya & Detail.
@@ -321,4 +323,11 @@ class TicketTypeText {
     'Turis' => AppLanguage.t('Tiket Masuk · Turis', 'Entry Ticket · Tourist'),
     _ => AppLanguage.t('Tiket Masuk', 'Entry Ticket'),
   };
+}
+
+/// Teks jam kunjungan dari server, mis. "Sabtu · 07.00–22.00 WIB".
+String visitHoursText(VisitHours? hours) {
+  if (hours == null) return '-';
+  final rentang = '${Formatters.time(hours.open)}–${Formatters.time(hours.close)} WIB';
+  return hours.day == null ? rentang : '${hours.day} · $rentang';
 }

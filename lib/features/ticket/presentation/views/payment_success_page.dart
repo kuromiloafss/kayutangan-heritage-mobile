@@ -172,6 +172,7 @@ class _PaymentSuccessPageState extends State<PaymentSuccessPage> {
                   _DetailRow(icon: Icons.confirmation_num_outlined, label: AppLanguage.t('Kode Tiket', 'Ticket Code'), value: ticket.ticketCode),
                   _DetailRow(icon: Icons.person_outline_rounded, label: AppLanguage.t('Nama Pemesan', 'Booked By'), value: order.visitorName),
                   _DetailRow(icon: Icons.calendar_today_outlined, label: AppLanguage.t('Tanggal Kunjungan', 'Visit Date'), value: Formatters.date(order.visitDate)),
+                  _DetailRow(icon: Icons.schedule_rounded, label: AppLanguage.t('Jam Kunjungan', 'Visiting Hours'), value: visitHoursText(order.visitHours)),
                   _DetailRow(icon: Icons.grid_view_rounded,
                     label: AppLanguage.t('Jenis Tiket', 'Ticket Type'),
                     value: TicketTypeText.of(order.category),

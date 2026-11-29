@@ -99,11 +99,37 @@ class TicketModel {
     );
   }
 
+  /// Jam kunjungan dari server: {hari, jenis, buka, tutup}.
+  static VisitHours? visitHours(Object? value) {
+    if (value is! Map) return null;
+    final open = Json.stringOrNull(value['buka']);
+    final close = Json.stringOrNull(value['tutup']);
+    if (open == null || close == null) return null;
+    return VisitHours(day: Json.stringOrNull(value['hari']), open: open, close: close, weekend: value['jenis'] == 'weekend');
+  }
+
+  static VisitSchedule _visitSchedule(Map<String, dynamic> json) {
+    final raw = json['jadwal_kunjungan'] is Map
+        ? (json['jadwal_kunjungan'] as Map).cast<String, dynamic>()
+        : ((json['jadwal_pembelian'] as Map?)?['jadwal'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    VisitHours hours(Object? v, bool weekend, String open, String close) => VisitHours(
+      open: v is Map ? Json.string(v['buka'], open) : open,
+      close: v is Map ? Json.string(v['tutup'], close) : close,
+      weekend: weekend,
+    );
+    // Nilai cadangan hanya bila server lama belum mengirim jadwal; validasi tetap di server.
+    return VisitSchedule(
+      weekday: hours(raw['senin_jumat'], false, '07:00', '19:30'),
+      weekend: hours(raw['sabtu_minggu'], true, '07:00', '22:00'),
+    );
+  }
+
   static Order order(Map<String, dynamic> json) => Order(
     code: _required(json, 'kode_pesanan'),
     visitorName: Json.string(json['nama_pemesan']),
     visitDate: _calendar(json['tanggal_kunjungan'], 'tanggal_kunjungan'),
     visitTime: _hhmm(json['waktu_kunjungan']),
+    visitHours: visitHours(json['jam_kunjungan']),
     category: Json.string(json['kategori_pengunjung']),
     ticketCount: Json.integer(json['jumlah_tiket'], 1),
     pricePerTicket: Json.integer(json['harga_satuan']),
@@ -126,6 +152,7 @@ class TicketModel {
     visitorName: Json.string(json['nama_pengunjung']),
     visitDate: _calendar(json['tanggal_kunjungan'], 'tanggal_kunjungan'),
     visitTime: _hhmm(json['waktu_kunjungan']),
+    visitHours: visitHours(json['jam_kunjungan']),
     category: Json.string(json['kategori_pengunjung']),
     ticketCount: Json.integer(json['jumlah_tiket'], 1),
     pricePerTicket: Json.integer(json['harga_satuan']),
@@ -184,6 +211,8 @@ class TicketModel {
         message: Json.string(j['pesan']),
         serverTime: Json.date(j['waktu_server']) ?? DateTime.now(),
         reopensAt: Json.date(j['dibuka_lagi_pada']),
+        visitSchedule: _visitSchedule(json),
+        todayVisitEnded: j['kunjungan_hari_ini_berakhir'] == true,
       ),
     );
   }

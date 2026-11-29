@@ -1,3 +1,5 @@
+import 'purchase_info.dart';
+
 /// Kategori pengunjung yang diterima backend (`kategori_pengunjung`).
 class VisitorCategory {
   static const local = 'Lokal';
@@ -101,6 +103,9 @@ class Order {
 
   /// Format `HH:mm`.
   final String visitTime;
+
+  /// Jam kunjungan pada tanggal kunjungan (dari server).
+  final VisitHours? visitHours;
   final String category;
   final int ticketCount;
   final int pricePerTicket;
@@ -125,6 +130,7 @@ class Order {
     required this.visitorName,
     required this.visitDate,
     required this.visitTime,
+    this.visitHours,
     required this.category,
     required this.ticketCount,
     required this.pricePerTicket,
