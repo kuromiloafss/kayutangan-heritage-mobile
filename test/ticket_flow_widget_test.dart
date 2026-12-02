@@ -1,6 +1,8 @@
 // Alur UI tiket (widget): jam pembelian dari server, detail sebelum bayar
 // (tanpa foto profil), pilih metode pembayaran, menunggu verifikasi server, bukti
 // pembelian + QR, Tiket Saya (aktif/kedaluwarsa tanpa QR, riwayat transaksi).
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kayutangan_heritage/core/components/app_button.dart';
@@ -86,8 +88,36 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('kategori Lokal/Turis otomatis dari akun: tanpa tombol pilihan; estimasi mengikuti klasifikasi', (tester) async {
+    for (final (jenis, label, harga) in [('TURIS', 'Turis', 15000), ('LOKAL', 'Pengunjung Lokal', 5000)]) {
+      final backend = FakeTicketBackend(jenisPengguna: jenis);
+      await pump(tester, backend, const TicketPage());
+      final panel = find.byKey(const Key('kategori-otomatis'));
+      expect(panel, findsOneWidget);
+      expect(find.descendant(of: panel, matching: find.text(label)), findsOneWidget, reason: jenis);
+      // Tidak ada tombol/pilihan manual Lokal/Turis.
+      expect(find.descendant(of: panel, matching: find.byWidgetPredicate((w) => w is InkWell || w is ButtonStyleButton)), findsNothing);
+      expect(find.text('Lokal'), findsNothing);
+      // Tanpa penjelasan aturan klasifikasi berdasarkan kode negara.
+      expect(find.textContaining('+62'), findsNothing);
+      expect(find.textContaining('kode negara'), findsNothing);
+      expect(find.text(Formatters.currency(harga)), findsOneWidget, reason: 'estimasi $jenis');
+      // Kategori tidak dikirim ke server saat membeli.
+      await tester.tap(find.text('Pilih waktu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lanjutkan pembayaran'));
+      await settle(tester);
+      final beli = backend.requests.lastWhere((r) => r.url.path.endsWith('/tiket/beli'));
+      expect((jsonDecode(beli.body) as Map).containsKey('kategori_pengunjung'), isFalse);
+      expect(backend.pesanan.values.single['kategori_pengunjung'], jenis == 'LOKAL' ? 'Lokal' : 'Turis');
+      await unmount(tester);
+    }
+  });
+
   testWidgets('alur lengkap: detail sebelum bayar → metode pembayaran → menunggu → bukti pembelian + QR', (tester) async {
-    final backend = FakeTicketBackend();
+    final backend = FakeTicketBackend(jenisPengguna: 'LOKAL');
     final links = FakeLinkService();
     await pump(tester, backend, const TicketPage(), links: links);
 
@@ -112,7 +142,7 @@ void main() {
     for (final label in ['Jumlah Tiket', 'Harga Satuan', 'Subtotal']) {
       expect(find.text(label), findsNothing, reason: label);
     }
-    expect(find.text('Tiket Masuk · Pengunjung Lokal'), findsOneWidget);
+    expect(find.text('Tiket Masuk · Pengunjung Lokal'), findsOneWidget, reason: 'kategori dari klasifikasi akun (+62 = LOKAL), bukan pilihan');
     expect(find.text('Selasa · 07.00–19.30 WIB'), findsOneWidget, reason: 'jam kunjungan sesuai hari tanggal kunjungan');
     expect(find.text('Menunggu Pembayaran'), findsOneWidget);
     expect(find.byType(AppNetworkImage), findsNothing, reason: 'tidak ada foto profil di ringkasan');
@@ -190,7 +220,6 @@ void main() {
           visitorName: 'Nina',
           visitDate: DateTime(2026, 12, 1),
           visitTime: '09:30',
-          category: 'Turis',
         )))!;
     final bayar = (await tester.runAsync(() => deps.ticketViewModel.mulaiPembayaran(order, 'qris')))!;
     backend.konfirmasiGateway(order.code, status: 'FAILED');

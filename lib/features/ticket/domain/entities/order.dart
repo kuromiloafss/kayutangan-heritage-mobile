@@ -159,27 +159,24 @@ class Order {
 
 /// Data yang diisi pengunjung di form pembelian tiket. Jumlah tiket selalu 1
 /// (1 akun = 1 tiket per tanggal kunjungan, divalidasi backend).
+///
+/// Kategori (Lokal/Turis) TIDAK dikirim: backend menentukannya dari
+/// klasifikasi akun (kode negara nomor telepon).
 class OrderRequest {
   final String visitorName;
   final DateTime visitDate;
   final String visitTime;
-  final String category;
 
   const OrderRequest({
     required this.visitorName,
     required this.visitDate,
     required this.visitTime,
-    required this.category,
   });
 }
 
 /// Nilai awal form pembelian tiket (nama diambil dari akun yang login).
 class TicketFormDefaults {
   final String visitorName;
-  final String category;
 
-  const TicketFormDefaults({
-    required this.visitorName,
-    this.category = VisitorCategory.local,
-  });
+  const TicketFormDefaults({required this.visitorName});
 }

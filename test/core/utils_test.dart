@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kayutangan_heritage/core/utils/country_dial_codes.dart';
+import 'package:kayutangan_heritage/core/utils/phone_classifier.dart';
 import 'package:kayutangan_heritage/core/config/app_config.dart';
 import 'package:kayutangan_heritage/core/localization/app_language.dart';
 import 'package:kayutangan_heritage/core/services/map_tiles.dart';
@@ -15,11 +17,77 @@ void main() {
       expect(Validators.email('nina@example.com'), isNull);
       expect(Validators.email('nina@'), isNotNull);
       expect(Validators.email(''), isNotNull);
-      expect(Validators.phone('0812-3456-7890'), isNull);
+      expect(Validators.phone('+62 812-3456-7890'), isNull);
+      expect(Validators.phone('0812-3456-7890'), contains('kode negara'));
       expect(Validators.phone('12ab'), isNotNull);
       expect(Validators.phone('', isRequired: false), isNull);
+      // Login tetap menerima format lama 08… (akun lama).
       expect(Validators.emailOrPhone('081234567890'), isNull);
+      expect(Validators.emailOrPhone('+6281234567890'), isNull);
       expect(Validators.emailOrPhone('nina@example'), isNotNull);
+    });
+
+    test('klasifikasi LOKAL/TURIS otomatis dari kode negara (sama dengan backend)', () {
+      for (final (nomor, jenis, e164) in [
+        ('+628123456789', JenisPengguna.lokal, '+628123456789'),
+        ('+60123456789', JenisPengguna.turis, '+60123456789'),
+        ('+6591234567', JenisPengguna.turis, '+6591234567'),
+        ('+447123456789', JenisPengguna.turis, '+447123456789'),
+        ('+61 412 345 678', JenisPengguna.turis, '+61412345678'),
+        ('00628123456780', JenisPengguna.lokal, '+628123456780'),
+      ]) {
+        final hasil = PhoneClassifier.analisis(nomor);
+        expect(hasil.ok, isTrue, reason: nomor);
+        expect(hasil.jenis, jenis, reason: nomor);
+        expect(hasil.nomor, e164, reason: nomor);
+      }
+      for (final (nomor, kode) in [
+        ('081234567890', 'tanpa_kode'),
+        ('+44712345678', 'tidak_valid'),
+        ('+62812', 'tidak_valid'),
+        ('+999123456789', null),
+        ('+62abc12345678', 'karakter'),
+        ('', 'kosong'),
+      ]) {
+        final hasil = PhoneClassifier.analisis(nomor);
+        expect(hasil.ok, isFalse, reason: nomor);
+        expect(hasil.jenis, isNull, reason: 'tidak valid tidak dianggap turis: $nomor');
+        if (kode != null) expect(hasil.pesan, kode, reason: nomor);
+      }
+      expect(JenisPengguna.fromApi('LOKAL'), JenisPengguna.lokal);
+      expect(JenisPengguna.fromApi('TURIS'), JenisPengguna.turis);
+      expect(JenisPengguna.fromApi(null), isNull);
+      expect(JenisPengguna.turis.kategoriTiket, 'Turis');
+    });
+
+    test('kode negara + nomor lokal -> E.164 (tanpa kode negara ganda)', () {
+      final id = CountryDialCodes.indonesia;
+      final my = CountryDialCodes.byIso('MY')!;
+      final sg = CountryDialCodes.byIso('SG')!;
+      final us = CountryDialCodes.byIso('US')!;
+      final gb = CountryDialCodes.byIso('GB')!;
+      for (final (negara, input, e164) in [
+        (id, '0812-3456-7890', '+6281234567890'),
+        (id, '812 3456 7890', '+6281234567890'),
+        (id, '6281234567890', '+6281234567890'), // kode negara diketik ulang
+        (id, '+60123456789', '+60123456789'), // nomor lengkap ditempel
+        (my, '012-345 6789', '+60123456789'),
+        (sg, '9123 4567', '+6591234567'),
+        (us, '(201) 555-0123', '+12015550123'),
+        (gb, '07123 456789', '+447123456789'),
+      ]) {
+        expect(CountryDialCodes.gabungkan(negara, input).e164, e164, reason: '${negara.dialLabel} $input');
+      }
+      expect(CountryDialCodes.gabungkan(id, '0812').ok, isFalse);
+      expect(CountryDialCodes.gabungkan(sg, '0812345678901').ok, isFalse);
+      // Daftar negara: Indonesia default di atas, mencakup negara umum.
+      expect(CountryDialCodes.semua.first, id);
+      expect(CountryDialCodes.semua.length, greaterThan(200));
+      expect(CountryDialCodes.cari('singa').map((c) => c.iso), contains('SG'));
+      expect(CountryDialCodes.cari('+60').map((c) => c.iso), contains('MY'));
+      // Nomor tersimpan -> isi form (format lama 08… = Indonesia).
+      expect(CountryDialCodes.pisahkan('081234567890'), (id, '81234567890'));
+      expect(CountryDialCodes.pisahkan('+60123456789'), (my, '123456789'));
     });
 
     test('passwords', () {

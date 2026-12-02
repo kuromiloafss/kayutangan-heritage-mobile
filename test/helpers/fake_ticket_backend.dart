@@ -12,6 +12,10 @@ class FakeTicketBackend {
   String hariIni;
   String waktuServer;
   bool pembayaranTersedia;
+
+  /// Klasifikasi akun di server (LOKAL/TURIS dari kode negara nomor telepon).
+  /// Server menentukan kategori tiket dari sini, BUKAN dari body aplikasi.
+  String jenisPengguna;
   final List<http.Request> requests = [];
   final Map<String, Map<String, dynamic>> pesanan = {};
   final Map<String, Map<String, dynamic>> tiket = {};
@@ -22,7 +26,17 @@ class FakeTicketBackend {
     this.hariIni = '2026-12-01',
     this.waktuServer = '2026-12-01T03:00:00.000Z', // 10.00 WIB
     this.pembayaranTersedia = true,
+    this.jenisPengguna = 'TURIS',
   });
+
+  Map<String, dynamic> get user => {
+    'id': 7,
+    'nama_lengkap': 'Nina',
+    'email': 'nina@example.com',
+    'nomor_telepon': jenisPengguna == 'LOKAL' ? '+6281234567890' : '+60123456789',
+    'role': 'pengunjung',
+    'jenis_pengguna': jenisPengguna,
+  };
 
   http.Client get client => MockClient(handle);
 
@@ -151,11 +165,11 @@ class FakeTicketBackend {
     if (key == 'POST /auth/login') {
       return ok({
         'token': 'jwt-uji',
-        'user': {'id': 7, 'nama_lengkap': 'Nina', 'email': 'nina@example.com', 'nomor_telepon': '081234567890', 'role': 'pengunjung'},
+        'user': user,
       });
     }
     if (key == 'GET /auth/me') {
-      return ok({'id': 7, 'nama_lengkap': 'Nina', 'email': 'nina@example.com', 'nomor_telepon': '081234567890', 'role': 'pengunjung'});
+      return ok(user);
     }
     if (key == 'POST /devices') return ok(null);
     if (key == 'GET /tiket/harga') return ok(info());
@@ -201,14 +215,16 @@ class FakeTicketBackend {
       _seq++;
       final kode = 'KHO-261201-ORDER${_seq.toString().padLeft(3, '0')}';
       const jumlah = 1;
-      final harga = body['kategori_pengunjung'] == 'Lokal' ? 5000 : 15000;
+      // Kategori dari klasifikasi akun (body['kategori_pengunjung'] diabaikan).
+      final kategori = jenisPengguna == 'LOKAL' ? 'Lokal' : 'Turis';
+      final harga = kategori == 'Lokal' ? 5000 : 15000;
       pesanan[kode] = {
         'kode_pesanan': kode,
         'nama_pemesan': body['nama_pengunjung'],
         'tanggal_kunjungan': body['tanggal_kunjungan'],
         'waktu_kunjungan': body['waktu_kunjungan'],
         'jam_kunjungan': jamKunjungan(body['tanggal_kunjungan'] as String),
-        'kategori_pengunjung': body['kategori_pengunjung'],
+        'kategori_pengunjung': kategori,
         'jumlah_tiket': jumlah,
         'harga_satuan': harga,
         'subtotal': harga * jumlah,

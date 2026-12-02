@@ -1,4 +1,5 @@
 import '../../../../core/error/app_exception.dart';
+import '../../../../core/utils/phone_classifier.dart';
 import '../../domain/entities/user.dart';
 
 /// Model data (DTO) pengguna: memisahkan format JSON backend
@@ -23,6 +24,7 @@ class UserModel {
       phone: (json['nomor_telepon'] as String?)?.trim() ?? '',
       // Backend belum mengirim role; default visitor (least privilege).
       role: UserRole.fromValue(json['role'] as String?),
+      jenisPengguna: JenisPengguna.fromApi(json['jenis_pengguna']),
     );
   }
 
@@ -33,6 +35,7 @@ class UserModel {
     'email': user.email,
     'phone': user.phone,
     'role': user.role.name,
+    'jenis_pengguna': user.jenisPengguna?.apiValue,
   };
 
   static User? fromStorageJson(Object? json) {
@@ -46,6 +49,7 @@ class UserModel {
       email: email,
       phone: json['phone'] as String? ?? '',
       role: UserRole.fromValue(json['role'] as String?),
+      jenisPengguna: JenisPengguna.fromApi(json['jenis_pengguna']),
     );
   }
 }

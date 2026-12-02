@@ -15,9 +15,12 @@ class UbahProfil {
     if (!Validators.isValidEmail(profile.email)) {
       throw ArgumentError('Format email tidak valid');
     }
+    // Kosong = nomor tidak diubah. Nomor baru wajib berkode negara (+62…).
     if (profile.phone.trim().isNotEmpty &&
-        !Validators.isValidPhone(profile.phone)) {
-      throw ArgumentError('Nomor telepon tidak valid');
+        !Validators.isValidIntlPhone(profile.phone)) {
+      throw ArgumentError(
+        'Nomor telepon tidak valid. Wajib diawali kode negara, mis. +62812xxxxxxx',
+      );
     }
     final birthDate = profile.birthDate;
     if (birthDate != null && birthDate.isAfter(clock())) {

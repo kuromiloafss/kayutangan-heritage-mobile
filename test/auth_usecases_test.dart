@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kayutangan_heritage/core/utils/phone_classifier.dart';
 import 'package:kayutangan_heritage/core/storage/secure_storage.dart';
 import 'package:kayutangan_heritage/core/storage/token_storage.dart';
 import 'package:kayutangan_heritage/features/auth/data/datasources/session_local_datasource.dart';
@@ -73,7 +74,7 @@ void main() {
     await RegisterUser(repository: repository).execute(
       name: 'Budi',
       email: 'budi@example.com',
-      phone: '081234567890',
+      phone: '+6281234567890',
       password: 'rahasia123',
       confirmPassword: 'rahasia123',
     );
@@ -89,12 +90,29 @@ void main() {
     );
 
     final session = await loginUser.execute(
-      identifier: '081234567890',
+      identifier: '+6281234567890',
       password: 'rahasia123',
     );
     expect(session.user.name, 'Budi');
     expect(session.user.role, UserRole.visitor);
+    expect(session.user.jenisPengguna, JenisPengguna.lokal);
     expect(sessionStore.currentUser?.email, 'budi@example.com');
+  });
+
+  test('daftar: nomor wajib berkode negara; tanpa kode negara / tidak valid ditolak', () async {
+    for (final nomor in ['081234567890', '+44712345678', '+62812', '+999123456789', '+62abc12345678']) {
+      await expectLater(
+        RegisterUser(repository: repository).execute(
+          name: 'Budi',
+          email: 'x${nomor.hashCode}@example.com',
+          phone: nomor,
+          password: 'rahasia123',
+          confirmPassword: 'rahasia123',
+        ),
+        throwsArgumentError,
+        reason: nomor,
+      );
+    }
   });
 
   test(

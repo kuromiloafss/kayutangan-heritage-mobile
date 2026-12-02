@@ -35,6 +35,7 @@ import 'package:kayutangan_heritage/features/ticket/data/repositories/ticket_rep
 import 'package:kayutangan_heritage/features/ticket/domain/entities/order.dart';
 import 'package:kayutangan_heritage/features/ticket/domain/usecases/buat_pesanan.dart';
 import 'package:kayutangan_heritage/features/ticket/domain/usecases/hitung_total.dart';
+import 'package:kayutangan_heritage/core/utils/phone_classifier.dart';
 import 'package:kayutangan_heritage/features/ticket/domain/usecases/cek_status_pesanan.dart';
 import 'package:kayutangan_heritage/features/ticket/domain/usecases/mulai_pembayaran.dart';
 
@@ -81,9 +82,15 @@ void main() {
     // --- Auth ------------------------------------------------------------
     final visitor = _session();
     final auth = AuthRemoteDataSource(visitor.client);
-    await auth.register(name: 'Pengunjung Live', email: email, phone: '0812${stamp % 100000000}', password: password);
+    // Nomor Malaysia (+60) -> server mengklasifikasikan TURIS (harga Turis).
+    await auth.register(
+      name: 'Pengunjung Live',
+      email: email,
+      phone: '+6012${(stamp % 10000000).toString().padLeft(7, '0')}',
+      password: password,
+    );
     await expectLater(
-      auth.register(name: 'Dup', email: email, phone: '081200000000', password: password),
+      auth.register(name: 'Dup', email: email, phone: '+60123456780', password: password),
       throwsA(isA<ValidationException>().having((e) => e.userMessage, 'pesan', contains('terdaftar'))),
     );
     await expectLater(
@@ -93,6 +100,7 @@ void main() {
     await _login(visitor, email, password);
     final me = await auth.me();
     expect(me.email, email);
+    expect(me.jenisPengguna, JenisPengguna.turis, reason: 'klasifikasi otomatis dari kode negara (server)');
     expect(me.isAdmin, isFalse);
 
     // --- Profil ------------------------------------------------------------
@@ -153,11 +161,10 @@ void main() {
     expect(info.paymentMethods, isNotEmpty);
     final hitung = HitungTotal(repository: tickets);
     expect(await hitung.execute(category: VisitorCategory.tourist), 15000);
-    final order = await BuatPesanan(repository: tickets, hitungTotal: hitung).execute(
+    final order = await BuatPesanan(repository: tickets).execute(
       visitorName: 'Pengunjung Live',
       visitDate: info.schedule.today,
       visitTime: '10:00',
-      category: VisitorCategory.tourist,
     );
     expect(order.totalPrice, 15000);
     expect(order.status, OrderStatus.awaitingPayment);
@@ -195,11 +202,10 @@ void main() {
     expect(rekomendasi.items.firstWhere((i) => i.place.id == place.id).jarakMeter, lessThan(5));
     // 1 akun = 1 tiket per tanggal: pembelian kedua di tanggal yang sama ditolak.
     await expectLater(
-      BuatPesanan(repository: tickets, hitungTotal: hitung).execute(
+      BuatPesanan(repository: tickets).execute(
         visitorName: 'Pengunjung Live',
         visitDate: info.schedule.today,
         visitTime: '11:00',
-        category: VisitorCategory.local,
       ),
       throwsA(isA<ValidationException>()),
     );

@@ -1,4 +1,5 @@
 import '../localization/app_language.dart';
+import 'phone_classifier.dart';
 
 /// Validator form yang dipakai ulang di seluruh halaman.
 /// Mengembalikan `null` bila valid (kontrak `FormField.validator`).
@@ -14,8 +15,13 @@ class Validators {
   static bool isValidEmail(String value) =>
       _emailPattern.hasMatch(value.trim());
 
+  /// Format longgar (dipakai untuk LOGIN: akun lama masih menyimpan 08…).
   static bool isValidPhone(String value) =>
       _phonePattern.hasMatch(value.replaceAll(RegExp(r'[\s-]'), ''));
+
+  /// Nomor baru (daftar / ubah nomor): WAJIB berkode negara & valid.
+  static bool isValidIntlPhone(String value) =>
+      PhoneClassifier.analisis(value).ok;
 
   static String? required(String? value, {required String fieldName}) {
     if (value == null || value.trim().isEmpty) {
@@ -56,13 +62,45 @@ class Validators {
             )
           : null;
     }
-    if (!isValidPhone(value)) {
-      return AppLanguage.t(
-        'Nomor telepon harus 9-15 digit angka',
-        'Phone number must be 9-15 digits',
-      );
+    return phoneError(PhoneClassifier.analisis(value));
+  }
+
+  /// Pesan error untuk hasil [PhoneClassifier.analisis] (null bila valid).
+  /// Nomor WAJIB diawali kode negara (+62…, +60…, dst.).
+  static String? phoneError(HasilNomorTelepon hasil) {
+    if (hasil.ok) return null;
+    switch (hasil.pesan) {
+      case 'kosong':
+        return AppLanguage.t(
+          'Nomor telepon wajib diisi',
+          'Phone number is required',
+        );
+      case 'tanpa_kode':
+        return AppLanguage.t(
+          'Wajib diawali kode negara, mis. +62812xxxxxxx',
+          'Must start with a country code, e.g. +62812xxxxxxx',
+        );
+      case 'karakter':
+        return AppLanguage.t(
+          'Hanya boleh berisi angka setelah kode negara',
+          'Only digits are allowed after the country code',
+        );
+      case 'panjang':
+        return AppLanguage.t(
+          'Nomor telepon terlalu panjang',
+          'Phone number is too long',
+        );
+      case 'kode_tidak_dikenal':
+        return AppLanguage.t(
+          'Kode negara tidak dikenali',
+          'Unknown country code',
+        );
+      default:
+        return AppLanguage.t(
+          'Nomor tidak valid untuk kode negara +${hasil.kodeNegara}',
+          'Invalid number for country code +${hasil.kodeNegara}',
+        );
     }
-    return null;
   }
 
   static String? name(String? value) {

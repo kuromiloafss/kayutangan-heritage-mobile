@@ -11,8 +11,8 @@ import '../../../../core/localization/app_language.dart';
 import '../../../../core/routing/app_routes.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/utils/phone_classifier.dart';
 import '../../../../core/utils/validators.dart';
-import '../../domain/entities/order.dart';
 import '../../domain/entities/purchase_info.dart';
 import '../viewmodels/ticket_view_model.dart';
 
@@ -36,7 +36,6 @@ class _TicketPageState extends State<TicketPage> {
 
   DateTime? _visitDate;
   TimeOfDay? _visitTime;
-  late String _category;
   int? _estimatedTotal;
 
   @override
@@ -44,7 +43,6 @@ class _TicketPageState extends State<TicketPage> {
     super.initState();
     final defaults = _vm.formDefaults;
     _nameController.text = defaults.visitorName;
-    _category = defaults.category;
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadInfo());
   }
 
@@ -74,7 +72,7 @@ class _TicketPageState extends State<TicketPage> {
   }
 
   Future<void> _updateEstimate() async {
-    final total = await _vm.estimasiTotal(category: _category);
+    final total = await _vm.estimasiTotal();
     if (mounted) setState(() => _estimatedTotal = total);
   }
 
@@ -175,7 +173,6 @@ class _TicketPageState extends State<TicketPage> {
       visitorName: _nameController.text,
       visitDate: _visitDate,
       visitTime: Formatters.timeOfDay(time.hour, time.minute),
-      category: _category,
     );
     if (!mounted) return;
     if (order == null) {
@@ -349,37 +346,18 @@ class _TicketPageState extends State<TicketPage> {
             validator: _validateTime,
           ),
           const SizedBox(height: 18),
-          _RequiredLabel(
+          // Kategori TIDAK dipilih pengguna: otomatis dari kode negara nomor
+          // telepon akun (+62 = Lokal, lainnya = Turis), ditentukan server.
+          Text(
             AppLanguage.t('Kategori Pengunjung', 'Visitor Category'),
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF4A4A4A),
+            ),
           ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: _CategoryButton(
-                  label: AppLanguage.t('Lokal', 'Local'),
-                  icon: Icons.person_outline_rounded,
-                  isSelected: _category == VisitorCategory.local,
-                  onTap: () {
-                    setState(() => _category = VisitorCategory.local);
-                    _updateEstimate();
-                  },
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: _CategoryButton(
-                  label: AppLanguage.t('Turis', 'Tourist'),
-                  icon: Icons.language_rounded,
-                  isSelected: _category == VisitorCategory.tourist,
-                  onTap: () {
-                    setState(() => _category = VisitorCategory.tourist);
-                    _updateEstimate();
-                  },
-                ),
-              ),
-            ],
-          ),
+          const SizedBox(height: 6),
+          _KategoriOtomatis(jenis: _vm.jenisPengguna),
           const SizedBox(height: 14),
           Row(
             key: const Key('info-satu-tiket'),
@@ -466,57 +444,67 @@ class _RequiredLabel extends StatelessWidget {
   }
 }
 
-class _CategoryButton extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool isSelected;
-  final VoidCallback onTap;
+/// Kategori pengunjung hasil klasifikasi otomatis (read-only, bukan tombol).
+class _KategoriOtomatis extends StatelessWidget {
+  final JenisPengguna? jenis;
 
-  const _CategoryButton({
-    required this.label,
-    required this.icon,
-    required this.isSelected,
-    required this.onTap,
-  });
+  const _KategoriOtomatis({required this.jenis});
 
   @override
   Widget build(BuildContext context) {
-    final foreground = isSelected ? Colors.white : const Color(0xFF333333);
-    return Semantics(
-      button: true,
-      selected: isSelected,
-      child: Material(
-        color: isSelected ? AppColors.primary : Colors.white,
+    final jenis = this.jenis;
+    // Hanya kategori tiket akun ini; tanpa penjelasan aturan klasifikasi.
+    final judul = switch (jenis) {
+      JenisPengguna.lokal => AppLanguage.t('Pengunjung Lokal', 'Local Visitor'),
+      JenisPengguna.turis => AppLanguage.t('Turis', 'Tourist'),
+      null => AppLanguage.t('Sesuai data akun', 'Based on your account'),
+    };
+    final keterangan = AppLanguage.t(
+      'Ditentukan otomatis oleh sistem.',
+      'Determined automatically by the system.',
+    );
+    return Container(
+      key: const Key('kategori-otomatis'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.primarySurface,
         borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            height: 46,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: isSelected ? AppColors.primary : Colors.grey.shade300,
-                width: 1.2,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+        border: Border.all(color: AppColors.primaryBorder),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            jenis == JenisPengguna.turis
+                ? Icons.flight_land_outlined
+                : Icons.home_outlined,
+            color: AppColors.primaryDark,
+            size: 22,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, color: foreground, size: 20),
-                const SizedBox(width: 8),
                 Text(
-                  label,
-                  style: TextStyle(
-                    color: foreground,
+                  judul,
+                  style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  keterangan,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
                   ),
                 ),
               ],
             ),
           ),
-        ),
+        ],
       ),
     );
   }

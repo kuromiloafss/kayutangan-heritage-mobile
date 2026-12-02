@@ -37,7 +37,7 @@ TicketViewModel vmFor(TicketRepositoryApi repo, {DateTime Function()? clock}) {
     ambilTiketSaya: AmbilTiketSaya(repository: repo),
     ambilRiwayatTransaksi: AmbilRiwayatTransaksi(repository: repo),
     ambilInfoPembelian: AmbilInfoPembelian(repository: repo),
-    buatPesanan: BuatPesanan(repository: repo, hitungTotal: hitung),
+    buatPesanan: BuatPesanan(repository: repo),
     hitungTotal: hitung,
     mulaiPembayaran: MulaiPembayaran(repository: repo),
     cekStatusPesanan: CekStatusPesanan(repository: repo),
@@ -82,32 +82,26 @@ void main() {
   test('buat pesanan: validasi input & body ke server (tanpa user_id/total dari klien)', () async {
     final backend = FakeTicketBackend();
     final repo = repoFor(backend);
-    final buat = BuatPesanan(repository: repo, hitungTotal: HitungTotal(repository: repo));
+    final buat = BuatPesanan(repository: repo);
     await expectLater(
-      buat.execute(visitorName: 'Ni', visitDate: DateTime(2026, 12, 1), visitTime: '09:30', category: 'Turis'),
+      buat.execute(visitorName: 'Ni', visitDate: DateTime(2026, 12, 1), visitTime: '09:30'),
       throwsArgumentError,
     );
     await expectLater(
-      buat.execute(visitorName: 'Nina', visitDate: null, visitTime: '09:30', category: 'Turis'),
-      throwsArgumentError,
-    );
-    await expectLater(
-      buat.execute(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30', category: 'VIP'),
+      buat.execute(visitorName: 'Nina', visitDate: null, visitTime: '09:30'),
       throwsArgumentError,
     );
     final order = await buat.execute(
       visitorName: 'Nina',
       visitDate: DateTime(2026, 12, 1, 18),
       visitTime: '09:30',
-      category: 'Turis',
     );
     final body = jsonDecode(backend.requests.last.body) as Map<String, dynamic>;
     expect(body, {
       'nama_pengunjung': 'Nina',
       'tanggal_kunjungan': '2026-12-01',
       'waktu_kunjungan': '09:30',
-      'kategori_pengunjung': 'Turis',
-    }, reason: '1 akun = 1 tiket per tanggal: jumlah tidak dikirim, ditentukan server');
+    }, reason: '1 akun = 1 tiket per tanggal: jumlah tidak dikirim; kategori Lokal/Turis tidak dikirim (ditentukan server dari nomor telepon akun)');
     expect(order.status, OrderStatus.awaitingPayment);
     expect(order.ticketCount, 1);
     expect(order.totalPrice, 15000);
@@ -121,7 +115,7 @@ void main() {
     final backend = FakeTicketBackend();
     final repo = repoFor(backend);
     final order = await repo.createOrder(
-      OrderRequest(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30', category: 'Turis'),
+      OrderRequest(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30'),
     );
     final mulai = MulaiPembayaran(repository: repo);
     await expectLater(mulai.execute(order: order, methodCode: null), throwsArgumentError);
@@ -162,7 +156,7 @@ void main() {
     final backend = FakeTicketBackend();
     final repo = repoFor(backend);
     final order = await repo.createOrder(
-      OrderRequest(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30', category: 'Lokal'),
+      OrderRequest(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30'),
     );
     await repo.startPayment(order.code, 'qris');
     backend.konfirmasiGateway(order.code, status: 'FAILED');
@@ -194,7 +188,7 @@ void main() {
     final vm = vmFor(repoFor(backend));
     await vm.muatInfoPembelian();
 
-    final order = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30', category: 'Turis');
+    final order = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30');
     expect(order, isNotNull);
     final bayar = await vm.mulaiPembayaran(order!, 'qris');
     expect(bayar?.payment?.instruction, isNotNull);
@@ -214,20 +208,20 @@ void main() {
 
   test('pembelian 24 jam: malam hari tetap bisa untuk tanggal lain; tiket hari ini ditolak bila jam kunjungan berakhir', () async {
     final vm = vmFor(repoFor(FakeTicketBackend(kunjunganHariIniBerakhir: true)));
-    final besok = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 2), visitTime: '09:30', category: 'Turis');
+    final besok = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 2), visitTime: '09:30');
     expect(besok, isNotNull);
     expect(besok!.visitHours?.day, 'Rabu');
     expect(besok.visitHours?.close, '19:30');
-    final hariIni = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '10:00', category: 'Lokal');
+    final hariIni = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '10:00');
     expect(hariIni, isNull);
     expect(vm.errorMessage, contains('Jam kunjungan hari ini sudah berakhir'));
   });
 
   test('jam kunjungan divalidasi server sesuai hari: weekday 19.31 ditolak, Sabtu 21.00 boleh', () async {
     final vm = vmFor(repoFor(FakeTicketBackend()));
-    expect(await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 3), visitTime: '19:31', category: 'Turis'), isNull);
+    expect(await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 3), visitTime: '19:31'), isNull);
     expect(vm.errorMessage, contains('07.00–19.30 WIB'));
-    final sabtu = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 5), visitTime: '21:00', category: 'Turis');
+    final sabtu = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 5), visitTime: '21:00');
     expect(sabtu?.visitHours?.day, 'Sabtu');
     expect(sabtu?.visitHours?.close, '22:00');
   });
@@ -235,7 +229,7 @@ void main() {
   test('batalkan pesanan (kembali ubah pesanan)', () async {
     final repo = repoFor(FakeTicketBackend());
     final order = await repo.createOrder(
-      OrderRequest(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30', category: 'Turis'),
+      OrderRequest(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30'),
     );
     final batal = await BatalkanPesanan(repository: repo).execute(order);
     expect(batal.status, OrderStatus.cancelled);
@@ -255,16 +249,16 @@ void main() {
   test('1 akun = 1 tiket per tanggal: pesanan kedua di tanggal sama ditolak server (pesan jelas), tanggal lain boleh', () async {
     final backend = FakeTicketBackend();
     final vm = vmFor(repoFor(backend));
-    final pertama = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30', category: 'Turis');
+    final pertama = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30');
     expect(pertama, isNotNull);
-    final kedua = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '11:00', category: 'Lokal');
+    final kedua = await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '11:00');
     expect(kedua, isNull);
     expect(vm.errorMessage, contains(pertama!.code));
     await vm.mulaiPembayaran(pertama, 'qris');
     backend.konfirmasiGateway(pertama.code);
-    expect(await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30', category: 'Turis'), isNull);
+    expect(await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 1), visitTime: '09:30'), isNull);
     expect(vm.errorMessage, contains('satu tiket per tanggal'));
-    expect(await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 2), visitTime: '09:30', category: 'Turis'), isNotNull);
+    expect(await vm.buatPesanan(visitorName: 'Nina', visitDate: DateTime(2026, 12, 2), visitTime: '09:30'), isNotNull);
     expect(backend.pesanan, hasLength(2));
   });
 

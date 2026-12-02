@@ -1,3 +1,5 @@
+import '../../../../core/utils/phone_classifier.dart';
+
 /// Peran pengguna. Menentukan akses fitur (misal kamera hanya untuk admin).
 enum UserRole {
   visitor,
@@ -20,12 +22,18 @@ class User {
   final String phone;
   final UserRole role;
 
+  /// Klasifikasi LOKAL/TURIS dari kode negara nomor telepon. Dihitung &
+  /// disimpan BACKEND (bukan pilihan pengguna, bukan role). Null = belum
+  /// diketahui (akun lama yang belum diklasifikasikan server).
+  final JenisPengguna? jenisPengguna;
+
   const User({
     required this.id,
     required this.name,
     required this.email,
     this.phone = '',
     this.role = UserRole.visitor,
+    this.jenisPengguna,
   });
 
   bool get isAdmin => role == UserRole.admin;

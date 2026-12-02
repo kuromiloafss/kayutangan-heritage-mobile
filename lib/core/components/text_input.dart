@@ -12,6 +12,9 @@ class TextInput extends StatelessWidget {
   final String hintText;
   final String? labelText;
   final IconData? prefixIcon;
+
+  /// Widget di kiri kolom (mis. pemilih kode negara); menggantikan [prefixIcon].
+  final Widget? prefix;
   final bool obscureText;
   final Widget? suffixIcon;
   final FormFieldValidator<String>? validator;
@@ -34,6 +37,7 @@ class TextInput extends StatelessWidget {
     required this.hintText,
     this.labelText,
     this.prefixIcon,
+    this.prefix,
     this.obscureText = false,
     this.suffixIcon,
     this.validator,
@@ -76,9 +80,11 @@ class TextInput extends StatelessWidget {
       decoration: InputDecoration(
         hintText: hintText,
         labelText: labelText,
-        prefixIcon: prefixIcon == null
-            ? null
-            : Icon(prefixIcon, color: AppColors.textSecondary, size: 20),
+        prefixIcon:
+            prefix ??
+            (prefixIcon == null
+                ? null
+                : Icon(prefixIcon, color: AppColors.textSecondary, size: 20)),
         suffixIcon: suffixIcon,
         counterText: '',
         contentPadding: const EdgeInsets.symmetric(

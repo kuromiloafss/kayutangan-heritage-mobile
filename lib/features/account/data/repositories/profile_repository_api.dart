@@ -2,6 +2,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/api_response.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/utils/phone_classifier.dart';
 import '../../domain/entities/profile.dart';
 import '../../domain/repositories/profile_repository.dart';
 
@@ -39,6 +40,7 @@ class ProfileModel {
     phone: Json.string(json['nomor_telepon']),
     birthDate: Json.calendarDate(json['tanggal_lahir']),
     domicile: Json.string(json['domisili']),
+    jenisPengguna: JenisPengguna.fromApi(json['jenis_pengguna']),
   );
 
   static Map<String, dynamic> toApiJson(Profile profile) {

@@ -27,7 +27,7 @@ void main() {
       await auth.register(
         name: 'Nina',
         email: 'nina@example.com',
-        phone: '081234567890',
+        phone: '+6281234567890',
         password: 'rahasia123',
         confirmPassword: 'rahasia123',
         languageCode: 'id',
@@ -66,7 +66,6 @@ void main() {
       visitorName: 'Nina',
       visitDate: DateTime(2026, 12, 1),
       visitTime: '10:00',
-      category: 'Lokal',
     );
     expect(order, isNull);
     await vm.ambilDataTiketSaya();

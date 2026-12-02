@@ -34,9 +34,11 @@ class RegisterUser {
       );
     }
     if (normalizedPhone.isNotEmpty &&
-        !Validators.isValidPhone(normalizedPhone)) {
+        !Validators.isValidIntlPhone(normalizedPhone)) {
       throw ArgumentError(
-        isId ? 'Nomor telepon tidak valid' : 'Invalid phone number',
+        isId
+            ? 'Nomor telepon tidak valid. Wajib diawali kode negara, mis. +62812xxxxxxx'
+            : 'Invalid phone number. Must start with a country code, e.g. +62812xxxxxxx',
       );
     }
     if (password.length < minPasswordLength) {

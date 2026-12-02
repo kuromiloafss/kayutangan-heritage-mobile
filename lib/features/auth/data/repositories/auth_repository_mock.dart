@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../../../core/utils/phone_classifier.dart';
 import '../../domain/entities/auth_session.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -72,6 +73,8 @@ class AuthRepositoryMock implements AuthRepository {
       role: _adminEmail.isNotEmpty && key == _adminEmail
           ? UserRole.admin
           : UserRole.visitor,
+      // Sama seperti backend: dihitung dari kode negara, bukan pilihan.
+      jenisPengguna: PhoneClassifier.analisis(phone).jenis,
     );
     _accounts[key] = _MockAccount(
       user: user,
@@ -85,6 +88,9 @@ class AuthRepositoryMock implements AuthRepository {
     if (session != null) _sessionStore.setUser(session.user);
     return session;
   }
+
+  @override
+  Future<User?> refreshUser() async => _sessionStore.currentUser;
 
   @override
   Future<void> logout() async {

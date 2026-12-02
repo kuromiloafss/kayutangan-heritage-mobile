@@ -21,7 +21,7 @@ class TicketRemoteDataSource {
         'nama_pengunjung': request.visitorName,
         'tanggal_kunjungan': Formatters.apiDate(request.visitDate),
         'waktu_kunjungan': request.visitTime,
-        'kategori_pengunjung': request.category,
+        // kategori_pengunjung sengaja tidak dikirim: ditentukan server.
       },
     ),
   );

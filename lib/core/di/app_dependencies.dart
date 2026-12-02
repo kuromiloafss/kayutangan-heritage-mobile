@@ -32,6 +32,7 @@ import '../../features/auth/domain/usecases/login_user.dart';
 import '../../features/auth/domain/usecases/logout_user.dart';
 import '../../features/auth/domain/usecases/pulihkan_sesi.dart';
 import '../../features/auth/domain/usecases/register_user.dart';
+import '../../features/auth/domain/usecases/segarkan_pengguna_aktif.dart';
 import '../../features/auth/presentation/viewmodels/auth_view_model.dart';
 import '../../features/category/data/repositories/category_repository_api.dart';
 import '../../features/category/data/repositories/category_repository_memory.dart';
@@ -318,15 +319,13 @@ class AppDependencies {
       ambilTiketSaya: AmbilTiketSaya(repository: ticketRepository),
       ambilRiwayatTransaksi: AmbilRiwayatTransaksi(repository: ticketRepository),
       ambilInfoPembelian: AmbilInfoPembelian(repository: ticketRepository),
-      buatPesanan: BuatPesanan(
-        repository: ticketRepository,
-        hitungTotal: hitungTotal,
-      ),
+      buatPesanan: BuatPesanan(repository: ticketRepository),
       hitungTotal: hitungTotal,
       mulaiPembayaran: MulaiPembayaran(repository: ticketRepository),
       cekStatusPesanan: CekStatusPesanan(repository: ticketRepository),
       batalkanPesanan: BatalkanPesanan(repository: ticketRepository),
       ambilPenggunaAktif: _ambilPenggunaAktif,
+      segarkanPengguna: SegarkanPenggunaAktif(repository: authRepository),
     );
     mapAccessViewModel = MapAccessViewModel(cekAksesPeta: CekAksesPeta(repository: ticketRepository));
     mapViewModel = MapViewModel(

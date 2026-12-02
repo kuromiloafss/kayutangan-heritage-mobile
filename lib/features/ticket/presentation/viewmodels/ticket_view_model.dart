@@ -1,5 +1,7 @@
 import '../../../../core/presentation/base_view_model.dart';
+import '../../../../core/utils/phone_classifier.dart';
 import '../../../auth/domain/usecases/ambil_pengguna_aktif.dart';
+import '../../../auth/domain/usecases/segarkan_pengguna_aktif.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/purchase_info.dart';
 import '../../domain/entities/ticket.dart';
@@ -26,6 +28,7 @@ class TicketViewModel extends BaseViewModel {
   final CekStatusPesanan _cekStatusPesanan;
   final BatalkanPesanan _batalkanPesanan;
   final AmbilPenggunaAktif _ambilPenggunaAktif;
+  final SegarkanPenggunaAktif? _segarkanPengguna;
   final DateTime Function() _clock;
 
   PurchaseInfo? _info;
@@ -57,6 +60,7 @@ class TicketViewModel extends BaseViewModel {
     required this._cekStatusPesanan,
     required this._batalkanPesanan,
     required this._ambilPenggunaAktif,
+    this._segarkanPengguna,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -96,10 +100,26 @@ class TicketViewModel extends BaseViewModel {
     visitorName: _ambilPenggunaAktif.execute()?.name ?? '',
   );
 
+  /// Klasifikasi akun (LOKAL/TURIS) dari server — otomatis dari kode negara
+  /// nomor telepon; pengguna tidak memilih. Null = belum diketahui.
+  JenisPengguna? get jenisPengguna => _ambilPenggunaAktif.execute()?.jenisPengguna;
+
+  /// Kategori tiket yang akan dipakai server untuk akun ini.
+  String? get kategoriOtomatis => jenisPengguna?.kategoriTiket;
+
   Future<PurchaseInfo?> muatInfoPembelian({bool force = true}) async {
     _isLoadingInfo = true;
     _infoError = null;
     notifyListeners();
+    // Klasifikasi terbaru (mis. setelah nomor telepon diganti).
+    final segarkan = _segarkanPengguna;
+    if (segarkan != null) {
+      try {
+        await segarkan.execute();
+      } catch (_) {
+        // Tetap pakai data sesi; server tetap menentukan saat membeli.
+      }
+    }
     final info = await runGuarded(() => _ambilInfoPembelian.execute(force: force), trackStatus: false);
     _isLoadingInfo = false;
     if (info != null) {
@@ -112,8 +132,11 @@ class TicketViewModel extends BaseViewModel {
     return info;
   }
 
-  /// Estimasi total (1 tiket) untuk ditampilkan di form (null bila tidak tersedia).
-  Future<int?> estimasiTotal({required String category}) async {
+  /// Estimasi total (1 tiket) sesuai klasifikasi akun (null bila tidak
+  /// tersedia / klasifikasi belum diketahui). Total final dihitung server.
+  Future<int?> estimasiTotal() async {
+    final category = kategoriOtomatis;
+    if (category == null) return null;
     try {
       return await _hitungTotal.execute(category: category);
     } catch (_) {
@@ -125,7 +148,6 @@ class TicketViewModel extends BaseViewModel {
     required String visitorName,
     required DateTime? visitDate,
     required String visitTime,
-    required String category,
   }) async {
     if (_isSubmittingOrder) return null;
     _isSubmittingOrder = true;
@@ -135,7 +157,6 @@ class TicketViewModel extends BaseViewModel {
         visitorName: visitorName,
         visitDate: visitDate,
         visitTime: visitTime,
-        category: category,
       ),
       trackStatus: false,
     );

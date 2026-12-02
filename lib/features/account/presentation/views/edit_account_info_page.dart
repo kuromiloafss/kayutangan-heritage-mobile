@@ -4,6 +4,7 @@ import '../../../../core/components/app_button.dart';
 import '../../../../core/components/app_card.dart';
 import '../../../../core/components/app_feedback.dart';
 import '../../../../core/components/pattern_background.dart';
+import '../../../../core/components/phone_number_field.dart';
 import '../../../../core/components/state_views.dart';
 import '../../../../core/components/text_input.dart';
 import '../../../../core/constants/colors.dart';
@@ -26,11 +27,22 @@ class _EditAccountPageState extends State<EditAccountPage> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
-  final _phoneController = TextEditingController();
+  final _phoneController = PhoneNumberController();
   final _birthDateController = TextEditingController();
   final _domicileController = TextEditingController();
   DateTime? _birthDate;
   bool _initialized = false;
+  String _initialPhone = '';
+
+  /// Nomor tidak diubah (termasuk akun lama 08… = +62…): tidak dikirim.
+  bool get _phoneUnchanged {
+    final awal = PhoneNumberController.dariNomor(_initialPhone);
+    final sama =
+        awal.negara == _phoneController.negara &&
+        awal.teks.text.trim() == _phoneController.teks.text.trim();
+    awal.dispose();
+    return sama;
+  }
   bool _dirty = false;
 
   @override
@@ -50,7 +62,8 @@ class _EditAccountPageState extends State<EditAccountPage> {
     if (profile == null || _initialized) return;
     _nameController.text = profile.name;
     _emailController.text = profile.email;
-    _phoneController.text = profile.phone;
+    _phoneController.isiDari(profile.phone);
+    _initialPhone = profile.phone;
     _birthDate = profile.birthDate;
     _birthDateController.text = profile.birthDate == null
         ? ''
@@ -101,7 +114,10 @@ class _EditAccountPageState extends State<EditAccountPage> {
     final saved = await _vm.ubahDataProfil(
       name: _nameController.text,
       email: _emailController.text,
-      phone: _phoneController.text,
+      // Tidak diubah -> tidak dikirim (server mempertahankan nomor & klasifikasi).
+      phone: _phoneUnchanged
+          ? ''
+          : (_phoneController.e164 ?? _phoneController.teks.text),
       birthDate: _birthDate,
       domicile: _domicileController.text,
     );
@@ -223,14 +239,12 @@ class _EditAccountPageState extends State<EditAccountPage> {
                     onChanged: markDirty,
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  TextInput(
+                  PhoneNumberField(
+                    key: const Key('edit-phone'),
                     controller: _phoneController,
-                    labelText: AppLanguage.t('Nomor Telepon', 'Phone Number'),
-                    hintText: '08xxxxxxxxxx',
-                    prefixIcon: Icons.phone_outlined,
-                    keyboardType: TextInputType.phone,
-                    validator: (value) =>
-                        Validators.phone(value, isRequired: false),
+                    isRequired: false,
+                    // Nomor lama (mis. 08…) yang tidak diubah tetap boleh.
+                    lewatiValidasi: () => _phoneUnchanged,
                     onChanged: markDirty,
                   ),
                   const SizedBox(height: AppSpacing.md),

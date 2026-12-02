@@ -55,11 +55,19 @@ void main() {
         throwsArgumentError,
       );
 
+      // Nomor baru tanpa kode negara ditolak.
+      await expectLater(
+        update.execute(
+          profile: const Profile(name: 'Nina', email: 'nina@example.com', phone: '081234567890'),
+        ),
+        throwsArgumentError,
+      );
+
       await update.execute(
         profile: Profile(
           name: ' Nina Putri ',
           email: 'nina@example.com',
-          phone: '081234567890',
+          phone: '+6281234567890',
           birthDate: DateTime(2000, 7, 12),
           domicile: 'Malang',
         ),

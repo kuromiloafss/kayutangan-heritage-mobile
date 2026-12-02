@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/components/app_button.dart';
 import '../../../../core/components/app_feedback.dart';
 import '../../../../core/components/pattern_background.dart';
+import '../../../../core/components/phone_number_field.dart';
 import '../../../../core/components/text_input.dart';
 import '../../../../core/constants/colors.dart';
 import '../../../../core/di/app_scope.dart';
@@ -22,7 +23,8 @@ class _RegisterPageState extends State<RegisterPage> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
-  final _phoneController = TextEditingController();
+  // Default Indonesia (+62); dikirim ke backend dalam format E.164.
+  final _phoneController = PhoneNumberController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
@@ -47,7 +49,7 @@ class _RegisterPageState extends State<RegisterPage> {
     final success = await vm.register(
       name: _nameController.text,
       email: _emailController.text,
-      phone: _phoneController.text,
+      phone: _phoneController.e164 ?? _phoneController.teks.text,
       password: _passwordController.text,
       confirmPassword: _confirmPasswordController.text,
       languageCode: AppLanguage.currentLocale.value,
@@ -130,15 +132,10 @@ class _RegisterPageState extends State<RegisterPage> {
                       validator: Validators.email,
                     ),
                     const SizedBox(height: 14),
-                    TextInput(
+                    PhoneNumberField(
+                      key: const Key('register-phone'),
                       controller: _phoneController,
-                      hintText: '08xxxxxxxxxx',
-                      labelText: AppLanguage.t('Nomor Telepon', 'Phone Number'),
-                      prefixIcon: Icons.phone_outlined,
-                      keyboardType: TextInputType.phone,
                       textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.telephoneNumber],
-                      validator: Validators.phone,
                     ),
                     const SizedBox(height: 14),
                     TextInput(
